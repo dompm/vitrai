@@ -1,5 +1,5 @@
 import './GlassLibraryDialog.css';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useMemo, useRef } from 'react';
 import type { Scale } from '../types';
 import { recommendedGlass, type BrowseGlass } from '../utils/glassBrowse';
 
@@ -63,6 +63,22 @@ export function GlassLibraryDialog({ onPick, onClose }: Props) {
   const [colorFilter, setColorFilter] = useState('All');
   const [sortBy, setSortBy] = useState<'recommended' | 'sku' | 'name'>('recommended');
   const [visibleCount, setVisibleCount] = useState(ITEMS_PER_PAGE);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  const activeExtraFilterCount =
+    (mfgFilter !== 'All' ? 1 : 0) +
+    (appearanceFilter !== 'All' ? 1 : 0) +
+    (surfaceFilter !== 'All' ? 1 : 0) +
+    (sortBy !== 'recommended' ? 1 : 0);
+
+  // Only auto-focus search on fine-pointer (desktop) devices so mobile doesn't
+  // immediately pop up the on-screen keyboard over the glass swatches.
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches) {
+      searchInputRef.current?.focus();
+    }
+  }, []);
 
   // Ship classification with the app; only image bytes come from the CDN.
   // Otherwise regenerating the committed catalog would still load stale CDN metadata.
@@ -164,45 +180,60 @@ export function GlassLibraryDialog({ onPick, onClose }: Props) {
 
         <div className="glass-library-controls">
           <div className="glass-library-control-row">
-            <label className="glass-library-search-wrapper">
-              <span className="glass-library-control-label">Search</span>
-              <input
-                type="search"
-                placeholder="Name, SKU, or brand"
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="glass-library-search"
-                autoFocus
-              />
-            </label>
-            <label className="glass-library-select-wrapper">
-              <span className="glass-library-control-label">Brand</span>
-              <select value={mfgFilter} onChange={e => setMfgFilter(e.target.value)}>
-                {manufacturers.map(mfg => <option key={mfg} value={mfg}>{mfg === 'All' ? 'All brands' : mfg}</option>)}
-              </select>
-            </label>
-            <label className="glass-library-select-wrapper">
-              <span className="glass-library-control-label">Appearance</span>
-              <select value={appearanceFilter} onChange={e => setAppearanceFilter(e.target.value)}>
-                <option value="All">All appearances</option>
-                {APPEARANCES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label className="glass-library-select-wrapper">
-              <span className="glass-library-control-label">Surface</span>
-              <select value={surfaceFilter} onChange={e => setSurfaceFilter(e.target.value)}>
-                <option value="All">All surfaces</option>
-                {SURFACES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </label>
-            <label className="glass-library-select-wrapper">
-              <span className="glass-library-control-label">Sort</span>
-              <select value={sortBy} onChange={e => setSortBy(e.target.value as 'recommended' | 'sku' | 'name')}>
-                <option value="recommended">Recommended</option>
-                <option value="sku">SKU (A–Z)</option>
-                <option value="name">Name (A–Z)</option>
-              </select>
-            </label>
+            <div className="glass-library-search-row">
+              <label className="glass-library-search-wrapper">
+                <span className="glass-library-control-label">Search</span>
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  placeholder="Search name, SKU, or brand"
+                  value={search}
+                  onChange={e => setSearch(e.target.value)}
+                  className="glass-library-search"
+                />
+              </label>
+              <button
+                type="button"
+                className={`glass-library-filters-toggle${showMobileFilters || activeExtraFilterCount > 0 ? ' active' : ''}`}
+                onClick={() => setShowMobileFilters(v => !v)}
+                aria-expanded={showMobileFilters}
+              >
+                <span>Filters</span>
+                {activeExtraFilterCount > 0 && (
+                  <span className="glass-library-filters-badge">{activeExtraFilterCount}</span>
+                )}
+              </button>
+            </div>
+            <div className={`glass-library-filters-drawer${showMobileFilters ? ' is-open' : ''}`}>
+              <label className="glass-library-select-wrapper">
+                <span className="glass-library-control-label">Brand</span>
+                <select value={mfgFilter} onChange={e => setMfgFilter(e.target.value)}>
+                  {manufacturers.map(mfg => <option key={mfg} value={mfg}>{mfg === 'All' ? 'All brands' : mfg}</option>)}
+                </select>
+              </label>
+              <label className="glass-library-select-wrapper">
+                <span className="glass-library-control-label">Appearance</span>
+                <select value={appearanceFilter} onChange={e => setAppearanceFilter(e.target.value)}>
+                  <option value="All">All appearances</option>
+                  {APPEARANCES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="glass-library-select-wrapper">
+                <span className="glass-library-control-label">Surface</span>
+                <select value={surfaceFilter} onChange={e => setSurfaceFilter(e.target.value)}>
+                  <option value="All">All surfaces</option>
+                  {SURFACES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label className="glass-library-select-wrapper">
+                <span className="glass-library-control-label">Sort</span>
+                <select value={sortBy} onChange={e => setSortBy(e.target.value as 'recommended' | 'sku' | 'name')}>
+                  <option value="recommended">Recommended</option>
+                  <option value="sku">SKU (A–Z)</option>
+                  <option value="name">Name (A–Z)</option>
+                </select>
+              </label>
+            </div>
           </div>
           <div className="glass-library-colors" role="group" aria-label="Filter by color">
             {COLOR_FAMILIES.map(col => (
