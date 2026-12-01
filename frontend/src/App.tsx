@@ -28,6 +28,12 @@ import {
 } from './utils/geometry';
 import { computeImageSwatch } from './utils/swatch';
 import { packPiecesForPrint } from './utils/printPacking';
+import {
+  absorbGapIntoPiece,
+  createPieceGeometryFromGap,
+  detectSeamGaps,
+  type SeamGap,
+} from './utils/seamGaps';
 import { proposeStainedGlassCellsFromUrl, type ProposedGlassCell } from './utils/autoSegment';
 import { importSvg } from './utils/svgRasterize';
 import type { SvgCanvasTarget, SvgImportMode } from './utils/svgImport';
@@ -1632,6 +1638,50 @@ export function App() {
     setLampProfileDialog({ isFirstTime: true });
   };
 
+  const [showSeamGaps, setShowSeamGaps] = useState(false);
+  const [ignoredGapIds, setIgnoredGapIds] = useState<Set<string>>(() => new Set());
+
+  const detectedSeamGaps = useMemo(
+    () => (project.projectType === 'lamp' ? [] : detectSeamGaps(project.pieces, project.patternScale)),
+    [project.pieces, project.patternScale, project.projectType],
+  );
+
+  const visibleSeamGaps = useMemo(
+    () => detectedSeamGaps.filter(g => !ignoredGapIds.has(g.id)),
+    [detectedSeamGaps, ignoredGapIds],
+  );
+
+  useEffect(() => {
+    if (visibleSeamGaps.length === 0 && showSeamGaps) {
+      setShowSeamGaps(false);
+    }
+  }, [visibleSeamGaps.length, showSeamGaps]);
+
+  function handleExtendPieceIntoGap(gap: SeamGap, pieceId: string) {
+    const target = project.pieces.find(p => p.id === pieceId);
+    if (!target) return;
+    const seamTol = Math.max(2.0, getSnapRadius(project.patternWidth) * 0.2);
+    const updated = absorbGapIntoPiece(target, gap.polygon, project.pieces, seamTol);
+    if (!updated) return;
+    updatePiecePolygonAndCurves(pieceId, updated.polygon, updated.curvePoints, false);
+    selectPiece(pieceId);
+  }
+
+  function handleCreatePieceFromGap(gap: SeamGap) {
+    const seamTol = Math.max(2.0, getSnapRadius(project.patternWidth) * 0.2);
+    const created = createPieceGeometryFromGap(gap.polygon, project.pieces, seamTol);
+    if (!created) return;
+    handleAddManualPiece(created.polygon, created.curvePoints);
+  }
+
+  function handleIgnoreSeamGap(gapId: string) {
+    setIgnoredGapIds(prev => {
+      const next = new Set(prev);
+      next.add(gapId);
+      return next;
+    });
+  }
+
   const isPrintReady = !!project.patternScale && project.patternScale.pxPerUnit > 0 && project.pieces.length > 0;
   const printNotReadyReason = !project.patternScale || project.patternScale.pxPerUnit === 0
     ? t('printNoScale')
@@ -1798,6 +1848,10 @@ export function App() {
         letter: packedLetter,
         a4: packedA4,
       },
+      seamGaps: visibleSeamGaps.map(g => ({
+        widthMm: g.maxWidthMm,
+        pieces: g.adjacentPieces.slice(0, 3).map(a => a.pieceIndex + 1),
+      })),
     });
 
     printWin.document.write(`<!DOCTYPE html>
@@ -1931,8 +1985,21 @@ export function App() {
         page-break-before: always;
         break-before: page;
       }
+      .preflight-banner {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        padding: 9px 20px;
+        background: #fdf3dc;
+        border-bottom: 1px solid #e5c67b;
+        color: #7a5512;
+        font-size: 12.5px;
+        font-weight: 500;
+      }
       @media print {
         .studio-bar { display: none !important; }
+        .preflight-banner { display: none !important; }
         body { background: #ffffff; }
         .workspace { padding: 0; gap: 0; }
         .page { box-shadow: none; border: none; }
@@ -1991,9 +2058,18 @@ export function App() {
         </button>
       </div>
     </header>
+    <div id="preflight-banner-root"></div>
     <main class="workspace" id="pages-root"></main>
     <script>
       const DATA = ${payloadJson};
+      if (DATA.seamGaps && DATA.seamGaps.length > 0) {
+        const widest = Math.max(...DATA.seamGaps.map(g => g.widthMm || 0));
+        const count = DATA.seamGaps.length;
+        const label = count === 1 ? '1 wide seam gap detected' : count + ' wide seam gaps detected';
+        const widthText = widest > 0 ? ' (up to ' + widest.toFixed(1) + ' mm — wider than copper foil)' : '';
+        document.getElementById('preflight-banner-root').innerHTML =
+          '<div class="preflight-banner" role="alert">⚠ ' + label + widthText + '. Close gaps in the editor before cutting glass.</div>';
+      }
 
       function renderPages() {
         const allowance = document.getElementById('sel-allowance').value;
@@ -2608,6 +2684,18 @@ export function App() {
               />
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {visibleSeamGaps.length > 0 && (
+                <button
+                  type="button"
+                  className={`seam-gap-pill${showSeamGaps ? ' active' : ''}`}
+                  onClick={() => setShowSeamGaps(v => !v)}
+                  title={t('seamGapsTooltip')}
+                  aria-pressed={showSeamGaps}
+                >
+                  <span aria-hidden="true">⚠</span>
+                  <span>{t('seamGapsBadge', { count: visibleSeamGaps.length })}</span>
+                </button>
+              )}
               {(project.patternImageUrl || project.patternScale) && (
                 <label className="btn-ghost" style={{ cursor: 'pointer' }} title={t('importSvgTooltip')}>
                   {t('importSvgButton')}
@@ -2667,6 +2755,11 @@ export function App() {
             onOpenLampProfile={isLamp ? (() => setLampProfileDialog({ isFirstTime: false })) : undefined}
             isSymmetryEnabled={isSymmetryEnabled}
             onToggleSymmetry={setIsSymmetryEnabled}
+            seamGaps={visibleSeamGaps}
+            showSeamGaps={showSeamGaps}
+            onExtendPieceIntoGap={handleExtendPieceIntoGap}
+            onCreatePieceFromGap={handleCreatePieceFromGap}
+            onIgnoreSeamGap={handleIgnoreSeamGap}
           />
           {svgImportFeedback && (
             <div className="svg-import-pill" role="status" aria-live="polite">

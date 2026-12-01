@@ -8,6 +8,7 @@ import { Stage, Layer, Image as KonvaImage, Line, Group, Rect, Circle, Text as K
 import useImage from 'use-image';
 import type { KonvaEventObject } from 'konva/lib/Node';
 import type { Piece, Project, Crop, BoundingBox, Scale, CurvePoint } from '../types';
+import type { SeamGap } from '../utils/seamGaps';
 import type { StepId } from './Tutorial/types';
 import { TRACE_PEN_GUIDE } from './Tutorial/types';
 import { flattenCurves, ctrlToHandle, evaluateCubicBezier, isCubicCurvePoint, curveToCubicControls, alignHandle, splitCubicBezier, makeCubicCurvePoint, deletePieceVertex, retractPieceHandle, bendEdgeMidpointToCubic, smoothPieceVertex } from '../utils/geometry';
@@ -248,6 +249,11 @@ interface ResultPanelProps {
   onOpenLampProfile?: () => void;
   isSymmetryEnabled?: boolean;
   onToggleSymmetry?: (enabled: boolean) => void;
+  seamGaps?: SeamGap[];
+  showSeamGaps?: boolean;
+  onExtendPieceIntoGap?: (gap: SeamGap, pieceId: string) => void;
+  onCreatePieceFromGap?: (gap: SeamGap) => void;
+  onIgnoreSeamGap?: (gapId: string) => void;
 }
 
 const getMinBoxSize = (width: number) => Math.max(10, width * 0.005);
@@ -945,8 +951,19 @@ export function ResultPanel({
   tutorialStep, refineMode, onRefineModeChange, penStatusStore,
   onUpdateSolderWidthMM, onUpdateSolderColor, onOpenLampProfile,
   isSymmetryEnabled = false, onToggleSymmetry,
+  seamGaps = [], showSeamGaps = false, onExtendPieceIntoGap, onCreatePieceFromGap, onIgnoreSeamGap,
 }: ResultPanelProps) {
   const { t } = useTranslation();
+  const [activeGapId, setActiveGapId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!showSeamGaps) {
+      setActiveGapId(null);
+      return;
+    }
+    if (activeGapId && !seamGaps.some(g => g.id === activeGapId)) {
+      setActiveGapId(null);
+    }
+  }, [showSeamGaps, seamGaps, activeGapId]);
   const selectedPieceIdSet = useMemo(() => new Set(selectedPieceIds), [selectedPieceIds]);
   const [isSolderPopoverOpen, setIsSolderPopoverOpen] = useState(false);
   const solderPopoverRef = useRef<HTMLDivElement>(null);
@@ -3215,6 +3232,54 @@ export function ResultPanel({
                       </Group>
                     );
                   })()}
+                  {showSeamGaps && seamGaps.length > 0 && seamGaps.map(gap => {
+                    const isActive = gap.id === activeGapId;
+                    const flat = gap.polygon.flat();
+                    const badgeR = Math.max(9 / es, 4);
+                    return (
+                      <Group
+                        key={gap.id}
+                        onClick={e => {
+                          e.cancelBubble = true;
+                          setActiveGapId(prev => (prev === gap.id ? null : gap.id));
+                        }}
+                        onTap={e => {
+                          e.cancelBubble = true;
+                          setActiveGapId(prev => (prev === gap.id ? null : gap.id));
+                        }}
+                        onMouseEnter={() => setCursor('pointer')}
+                        onMouseLeave={() => setCursor('')}
+                      >
+                        <Line
+                          points={flat}
+                          closed
+                          fill={isActive ? 'rgba(192, 57, 43, 0.42)' : 'rgba(217, 119, 6, 0.34)'}
+                          stroke={isActive ? '#a13f30' : '#c08a1f'}
+                          strokeWidth={(isActive ? 2.5 : 1.8) / es}
+                          dash={[5 / es, 3 / es]}
+                        />
+                        <Circle
+                          x={gap.cx}
+                          y={gap.cy}
+                          radius={badgeR}
+                          fill={isActive ? '#a13f30' : '#c08a1f'}
+                          stroke="#ffffff"
+                          strokeWidth={1.8 / es}
+                        />
+                        <KonvaText
+                          x={gap.cx - badgeR}
+                          y={gap.cy - badgeR * 0.55}
+                          width={badgeR * 2}
+                          align="center"
+                          text="!"
+                          fontSize={badgeR * 1.15}
+                          fontStyle="bold"
+                          fill="#ffffff"
+                          listening={false}
+                        />
+                      </Group>
+                    );
+                  })}
                   {activeTool === 'measure' && measure.line && (
                     <MeasureLineOverlay
                       line={measure.line}
@@ -3237,6 +3302,68 @@ export function ResultPanel({
               onFit={vp.fitToView}
               onActualSize={vp.zoomToActualSize}
             />
+            {showSeamGaps && activeGapId && (() => {
+              const gap = seamGaps.find(g => g.id === activeGapId);
+              if (!gap) return null;
+              const sc = toScreenCoords(gap.cx, gap.cy, viewport.pan, viewport.effectiveScale);
+              const sheetMap = new Map(project.sheets.map(s => [s.id, s]));
+              const widthLabel = gap.maxWidthMm !== null ? `${gap.maxWidthMm.toFixed(1)} mm` : `${Math.round(gap.maxWidthPx)} px`;
+              return (
+                <div
+                  className="seam-gap-popover"
+                  style={{ left: sc.x, top: sc.y }}
+                  onMouseDown={e => e.stopPropagation()}
+                >
+                  <div className="seam-gap-popover-header">
+                    <span className="seam-gap-popover-title">{t('seamGapTitle')}</span>
+                    <span className="seam-gap-popover-width">{widthLabel}</span>
+                  </div>
+                  <div className="seam-gap-popover-actions">
+                    {gap.adjacentPieces.slice(0, 4).map(adj => {
+                      const sheet = sheetMap.get(adj.glassSheetId);
+                      return (
+                        <button
+                          key={adj.pieceId}
+                          type="button"
+                          className="seam-gap-action"
+                          onClick={() => {
+                            onExtendPieceIntoGap?.(gap, adj.pieceId);
+                            setActiveGapId(null);
+                          }}
+                        >
+                          <span
+                            className="seam-gap-swatch"
+                            style={{ background: sheet?.swatch || '#999' }}
+                          />
+                          <span>{t('seamGapExtendPiece', { num: adj.pieceIndex + 1 })}</span>
+                        </button>
+                      );
+                    })}
+                    <div className="seam-gap-divider" />
+                    <button
+                      type="button"
+                      className="seam-gap-action secondary"
+                      onClick={() => {
+                        onCreatePieceFromGap?.(gap);
+                        setActiveGapId(null);
+                      }}
+                    >
+                      {t('seamGapCreatePiece')}
+                    </button>
+                    <button
+                      type="button"
+                      className="seam-gap-action secondary"
+                      onClick={() => {
+                        onIgnoreSeamGap?.(gap.id);
+                        setActiveGapId(null);
+                      }}
+                    >
+                      {t('seamGapIgnore')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             {activeTool === 'measure' && measure.line && (() => {
               const midX = (measure.line.x1 + measure.line.x2) / 2;
               const midY = (measure.line.y1 + measure.line.y2) / 2;

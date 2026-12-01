@@ -2197,3 +2197,121 @@ html, body, #root {
   min-width: 28px;
   text-align: right;
 }
+
+/* ── Seam Gap Inspector ───────────────────────────────────────────── */
+.seam-gap-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(192, 138, 31, 0.45);
+  background: rgba(192, 138, 31, 0.12);
+  color: var(--amber-ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.seam-gap-pill:hover {
+  background: rgba(192, 138, 31, 0.22);
+  border-color: var(--amber);
+}
+
+.seam-gap-pill.active {
+  background: var(--amber);
+  border-color: var(--amber);
+  color: #fff;
+}
+
+.seam-gap-popover {
+  position: absolute;
+  z-index: 40;
+  min-width: 196px;
+  max-width: 240px;
+  background: var(--chrome-800);
+  border: 1px solid var(--hairline-2);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(24, 20, 14, 0.20);
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transform: translate(-50%, 14px);
+}
+
+.seam-gap-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--hairline);
+}
+
+.seam-gap-popover-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.seam-gap-popover-width {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ruby);
+  font-variant-numeric: tabular-nums;
+}
+
+.seam-gap-popover-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.seam-gap-action {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  color: var(--text-bright);
+  font-size: 0.78rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.seam-gap-action:hover {
+  border-color: var(--amber);
+  background: #fffdf8;
+}
+
+.seam-gap-action.secondary {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-soft);
+}
+
+.seam-gap-action.secondary:hover {
+  background: var(--chrome-700);
+  color: var(--text-bright);
+}
+
+.seam-gap-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  flex-shrink: 0;
+}
+
+.seam-gap-divider {
+  height: 1px;
+  background: var(--hairline);
+  margin: 2px 0;
+}
