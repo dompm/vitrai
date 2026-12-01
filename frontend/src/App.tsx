@@ -917,6 +917,8 @@ export function App() {
   const [nameDraft, setNameDraft] = useState(project.name);
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [mobileView, setMobileView] = useState<'pattern' | 'glass' | 'split'>('pattern');
+  const [mobileActivePanel, setMobileActivePanel] = useState<'pattern' | 'glass'>('pattern');
   const [pendingMove, setPendingMove] = useState<{ srcId: string; destId: string } | null>(null);
   const [suppressMoveConfirm, setSuppressMoveConfirm] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
@@ -2734,9 +2736,61 @@ export function App() {
         </div>
       </header>
 
-      <div className="main-container">
+      {/* Mobile workspace switcher (≤ 768px): full-height Pattern or Glass by default, plus 1-tap Split */}
+      <div className="mobile-view-switcher" role="tablist" aria-label={t('mobileWorkspaceSwitcher')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'pattern'}
+          className={`mobile-view-tab${mobileView === 'pattern' ? ' active' : ''}`}
+          onClick={() => { setMobileView('pattern'); setMobileActivePanel('pattern'); }}
+        >
+          <span>{t('pattern')}</span>
+          {project.pieces.length > 0 && (
+            <span className="mobile-view-badge">{project.pieces.length}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'glass'}
+          className={`mobile-view-tab${mobileView === 'glass' ? ' active' : ''}`}
+          onClick={() => { setMobileView('glass'); setMobileActivePanel('glass'); }}
+        >
+          {activeSheet?.swatch && (
+            <span
+              className="mobile-view-swatch"
+              style={{ background: activeSheet.swatch }}
+              aria-hidden="true"
+            />
+          )}
+          <span>{t('glass')}</span>
+          {project.sheets.length > 0 && (
+            <span className="mobile-view-badge">{project.sheets.length}</span>
+          )}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mobileView === 'split'}
+          className={`mobile-view-tab mobile-view-tab--split${mobileView === 'split' ? ' active' : ''}`}
+          onClick={() => setMobileView('split')}
+          title={t('mobileViewSplitTooltip')}
+        >
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+            <rect x="2" y="2" width="12" height="12" rx="2" />
+            <line x1="2" y1="8" x2="14" y2="8" />
+          </svg>
+          <span>{t('mobileViewSplit')}</span>
+        </button>
+      </div>
+
+      <div className={`main-container mobile-view--${mobileView}`}>
         {/* ── Left: pattern view ── */}
-        <div className="panel panel-left">
+        <div
+          className={`panel panel-left${mobileActivePanel === 'pattern' ? ' is-mobile-active' : ''}`}
+          onPointerDownCapture={() => setMobileActivePanel('pattern')}
+        >
           <div className="panel-header">
             <div className="panel-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span className="panel-title-eyebrow">{t('pattern')}</span>
@@ -2904,7 +2958,10 @@ export function App() {
         </div>
 
       {/* ── Right: glass sheet workspace ── */}
-      <div className="panel panel-right">
+      <div
+        className={`panel panel-right${mobileActivePanel === 'glass' ? ' is-mobile-active' : ''}`}
+        onPointerDownCapture={() => setMobileActivePanel('glass')}
+      >
         {isLamp && (
           <>
             <div data-tutorial-target="lamp-3d-preview" style={{ height: lampPreviewHeight, flexShrink: 0, position: 'relative', overflow: 'hidden', borderBottom: '1px solid var(--hairline)' }}>
@@ -2964,6 +3021,7 @@ export function App() {
                   if (ids.length > 0) {
                     selectPieces(ids);
                     setPatternTool('select');
+                    if (mobileView === 'glass') setMobileView('pattern');
                   }
                 }}
                 onSwapGlassLibrary={() => setGlassLibraryTarget(sheet.id)}
@@ -2973,18 +3031,6 @@ export function App() {
                 }}
               />
             ))}
-            <button
-              type="button"
-              className="sheet-tab"
-              title={t('addSheetTooltip')}
-              onClick={e => {
-                if (addSheetMenu) { setAddSheetMenu(null); return; }
-                const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                setAddSheetMenu({ left: rect.left, top: rect.bottom + 4 });
-              }}
-            >
-              +
-            </button>
             <input
               ref={newSheetFileInputRef}
               type="file"
@@ -3012,6 +3058,19 @@ export function App() {
               }}
             />
           </div>
+          <button
+            type="button"
+            className="sheet-tab sheet-add-btn"
+            title={t('addSheetTooltip')}
+            aria-label={t('addSheetTooltip')}
+            onClick={e => {
+              if (addSheetMenu) { setAddSheetMenu(null); return; }
+              const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+              setAddSheetMenu({ left: rect.left, top: rect.bottom + 4 });
+            }}
+          >
+            +
+          </button>
         </div>
 
         {activeSheet ? (

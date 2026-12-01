@@ -55,6 +55,7 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
   background: var(--chrome-900);
 }
 
@@ -1376,16 +1377,33 @@ html, body, #root {
   align-items: center;
 }
 
+.sheet-add-btn {
+  flex-shrink: 0;
+  min-width: 28px;
+  justify-content: center;
+  font-weight: 600;
+}
+
+.mobile-view-switcher {
+  display: none;
+}
+
 /* ── Mobile (≤ 768px) ───────────────────────────────── */
 @media (max-width: 768px) {
-  /* Header: compact, hide secondary actions */
+  /* Header: compact, safe-area aware, never clips right-edge menu button */
   .global-header {
-    padding: 8px 12px;
-    overflow: hidden;
+    padding: max(6px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+    gap: 6px;
+  }
+  .logo-container {
+    gap: 6px;
+    flex-shrink: 0;
   }
   .header-actions {
     min-width: 0;
-    flex-shrink: 1;
+    flex: 1;
+    justify-content: flex-end;
+    gap: 4px;
   }
   .header-secondary,
   .header-print {
@@ -1394,9 +1412,16 @@ html, body, #root {
   .mobile-menu-btn {
     display: flex;
     flex-shrink: 0;
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
   }
   .project-name-input {
-    max-width: 100px;
+    width: auto;
+    min-width: 64px;
+    max-width: 112px;
+    font-size: 13px;
   }
 
   /* Hide status bar on small viewports */
@@ -1404,42 +1429,157 @@ html, body, #root {
     display: none;
   }
 
-  /* Stack panels vertically */
+  /* Tactile segmented workspace switcher (Pattern | Glass | Split) */
+  .mobile-view-switcher {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 4px;
+    padding: 5px 8px;
+    background: var(--chrome-800);
+    border-bottom: 1px solid var(--hairline);
+    flex-shrink: 0;
+  }
+  .mobile-view-tab {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-soft);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mobile-view-tab--split {
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .mobile-view-tab.active {
+    background: var(--paper);
+    color: var(--text-bright);
+    border-color: var(--hairline-2);
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.08);
+  }
+  .mobile-view-swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    border: 1px solid rgba(28, 25, 23, 0.22);
+    flex-shrink: 0;
+  }
+  .mobile-view-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--chrome-700);
+    color: var(--text-soft);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .mobile-view-tab.active .mobile-view-badge {
+    background: var(--amber-soft);
+    color: var(--amber-ink);
+  }
+
+  /* Main workspace container */
   .main-container {
     flex-direction: column;
+    gap: 0;
+    padding: 0;
+  }
+
+  /* Single-panel modes give 100% height to the active canvas */
+  .main-container.mobile-view--pattern .panel-right,
+  .main-container.mobile-view--glass .panel-left {
+    display: none;
+  }
+  .main-container.mobile-view--pattern .panel-left,
+  .main-container.mobile-view--glass .panel-right {
+    border: none;
+    border-radius: 0;
+  }
+  /* Hide redundant PATTERN/GLASS eyebrow when single-panel tab already names it */
+  .main-container.mobile-view--pattern .panel-left .panel-title-eyebrow,
+  .main-container.mobile-view--glass .panel-right .panel-title-eyebrow,
+  .main-container.mobile-view--glass .panel-right .panel-title-subtitle {
+    display: none;
+  }
+
+  /* Optional 50/50 split mode with burnished-brass active-panel cue */
+  .main-container.mobile-view--split {
     gap: 4px;
     padding: 4px;
   }
+  .main-container.mobile-view--split .panel.is-mobile-active {
+    border-top: 2px solid var(--amber);
+  }
 
-  /* Each panel takes equal height */
+  /* Each visible panel takes equal share of remaining height */
   .panel {
     flex: 1;
     min-height: 0;
   }
 
-  /* Toolbar: horizontal scroll strip */
+  .panel-header {
+    padding: 5px 8px;
+    gap: 6px;
+    min-height: 40px;
+  }
+  .sheet-add-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+
+  /* Move toolbars into the bottom thumb zone */
+  .result-panel-inner {
+    flex-direction: column-reverse;
+  }
+
   .toolbar {
     flex-direction: row;
     width: 100%;
     overflow-x: auto;
     border-right: none;
-    border-bottom: 1px solid var(--hairline);
+    border-bottom: none;
+    border-top: 1px solid var(--hairline);
+    background: var(--chrome-800);
     height: auto;
-    padding: 4px 6px;
+    padding: 6px max(8px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
     scrollbar-width: none;
-    gap: 2px;
+    gap: 4px;
+    flex-shrink: 0;
   }
   .toolbar::-webkit-scrollbar {
     display: none;
   }
+  .toolbar .toolbar-divider {
+    width: 1px;
+    height: 28px;
+    margin: auto 4px;
+    flex-shrink: 0;
+  }
 
-  /* Tool buttons: icon stacked above label */
+  /* Tool buttons: 44px+ touch targets with icon stacked above label */
   .tool-btn {
     flex-direction: column;
     width: auto;
-    min-width: 44px;
+    min-width: 52px;
+    min-height: 44px;
     height: auto;
-    padding: 5px 6px;
+    padding: 5px 8px;
     gap: 3px;
     border-radius: 8px;
     flex-shrink: 0;
@@ -1448,11 +1588,41 @@ html, body, #root {
   /* Show labels on mobile */
   .tool-label {
     display: block;
+    font-size: 10px;
   }
 
-  /* Result panel inner: toolbar on top, canvas below */
-  .result-panel-inner {
-    flex-direction: column;
+  /* Keep zoom pill at top-right of canvas so it never collides with bottom dock or inspector tray */
+  .viewport-controls {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+  }
+
+  /* Dock PieceProperties cleanly as a bottom inspector tray above the bottom tool dock */
+  .piece-properties-overlay {
+    left: 8px !important;
+    right: 8px !important;
+    bottom: 8px !important;
+    top: auto !important;
+    max-width: none !important;
+  }
+  .piece-properties-drag-handle {
+    display: none;
+  }
+  .piece-properties-bar {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    column-gap: 6px;
+    padding: 8px 10px !important;
+    width: 100%;
+    border-radius: 10px !important;
+    box-shadow: 0 6px 20px rgba(28, 25, 23, 0.14), 0 1px 3px rgba(28, 25, 23, 0.08) !important;
+  }
+
+  /* Keep SVG import / ring-split status pills clear of the bottom tool dock */
+  .svg-import-pill {
+    bottom: calc(66px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100% - 16px);
   }
 
   /* Suppress hover tooltips */
@@ -1460,8 +1630,16 @@ html, body, #root {
   .tooltip-tip {
     display: none !important;
   }
+}
 
-  /* Mobile drawer visible when open */
+@media (max-width: 480px) {
+  /* Keep logo mark, hide serif wordmark on narrow phones so controls never clip */
+  .app-name {
+    display: none;
+  }
+  .project-name-input {
+    max-width: 96px;
+  }
 }
 
 /* ── Tutorial Styles ────────────────────────────────── */

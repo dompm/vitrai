@@ -114,6 +114,8 @@ export function useViewport(imageW: number, imageH: number) {
     if (!el) return;
     const ro = new ResizeObserver(entries => {
       const { width, height } = entries[0].contentRect;
+      // Ignore hidden-panel collapses (e.g. mobile view switching) so previous dims & pan stay intact.
+      if (width <= 0 || height <= 0) return;
       const previousDims = dimsRef.current;
       const iw = imageWRef.current;
       const ih = imageHRef.current;

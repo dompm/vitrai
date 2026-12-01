@@ -3469,21 +3469,26 @@ export function ResultPanel({
               const isInteracting = isDrawing || marqueeBox !== null || viewport.isPanning || isSpaceDown;
 
               return (
-                <div style={{
-                  position: 'absolute',
-                  right: 12 - tooltipDrag.x,
-                  top: 12 + tooltipDrag.y,
-                  zIndex: 10,
-                  maxWidth: 'calc(100% - 24px)',
-                  pointerEvents: isInteracting ? 'none' : 'auto',
-                  opacity: isInteracting ? 0 : 0.95,
-                  transition: 'opacity 0.2s ease',
-                }}>
+                <div
+                  className="piece-properties-overlay"
+                  style={{
+                    position: 'absolute',
+                    right: 12 - tooltipDrag.x,
+                    top: 12 + tooltipDrag.y,
+                    zIndex: 10,
+                    maxWidth: 'calc(100% - 24px)',
+                    pointerEvents: isInteracting ? 'none' : 'auto',
+                    opacity: isInteracting ? 0 : 0.95,
+                    transition: 'opacity 0.2s ease',
+                  }}
+                >
                   <div style={{ pointerEvents: isInteracting ? 'none' : 'auto' }}>
-                    <DragHandle 
-                      onDrag={delta => setTooltipDrag(d => ({ x: d.x + delta.x, y: d.y + delta.y }))} 
-                      pointerEvents={isInteracting ? 'none' : 'auto'}
-                    />
+                    <div className="piece-properties-drag-handle">
+                      <DragHandle 
+                        onDrag={delta => setTooltipDrag(d => ({ x: d.x + delta.x, y: d.y + delta.y }))} 
+                        pointerEvents={isInteracting ? 'none' : 'auto'}
+                      />
+                    </div>
                     <PieceProperties
                       piece={displayPiece}
                       sheets={project.sheets}
