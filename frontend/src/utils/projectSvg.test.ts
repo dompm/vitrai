@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../types';
 import { parseProject, PROJECT_SCHEMA_VERSION } from '../storage/projectSchema';
-import { parseVitraiSvg, serializeProjectToSvg } from './projectSvg';
+import {
+  findMatchingProject,
+  mergeEditedSvgIntoProject,
+  parseVitraiSvg,
+  serializeProjectToSvg,
+} from './projectSvg';
 import { parseSvgDimensions, parseSvgVectors } from './svgImport';
 
 const sampleProject: Project = {
@@ -134,5 +139,37 @@ describe('projectSvg', () => {
   it('classifies plain third-party SVGs as plain-svg', () => {
     const plain = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect x="10" y="10" width="80" height="80" fill="#ccc"/></svg>`;
     expect(parseVitraiSvg(plain)).toEqual({ kind: 'plain-svg' });
+  });
+
+  it('matches an Illustrator-stripped SVG against local projects and merges edited geometry', () => {
+    const svg = serializeProjectToSvg(sampleProject);
+    // Simulate Illustrator stripping <metadata>, editing piece-1, and adding a new shape
+    const edited = svg
+      .replace(/<metadata[\s\S]*?<\/metadata>/, '')
+      .replace('L 200 350', 'L 225 380')
+      .replace('</g>', '    <rect id="new-accent" x="600" y="100" width="80" height="80" fill="#10b981" />\n  </g>');
+
+    const unrelated: Project = { ...sampleProject, name: 'Other', pieces: [] };
+    const matched = findMatchingProject(edited, [unrelated, sampleProject]);
+    expect(matched).toBe(sampleProject);
+
+    const vectors = parseSvgVectors(edited, { width: sampleProject.patternWidth, height: sampleProject.patternHeight });
+    const merged = mergeEditedSvgIntoProject(sampleProject, vectors.pieces);
+
+    expect(merged.matchedCount).toBe(2);
+    expect(merged.addedCount).toBe(1);
+    expect(merged.project.pieces).toHaveLength(3);
+    // Preserved glass assignments & transforms for matched pieces
+    expect(merged.project.pieces[0].id).toBe('piece-1');
+    expect(merged.project.pieces[0].glassSheetId).toBe('sheet-cobalt');
+    expect(merged.project.pieces[0].transform).toEqual(sampleProject.pieces[0].transform);
+    // Updated geometry applied to piece-1
+    expect(merged.project.pieces[0].polygon.some(([x, y]) => Math.abs(x - 225) < 1 && Math.abs(y - 380) < 1)).toBe(true);
+    expect(merged.project.pieces[1].id).toBe('piece-2');
+    expect(merged.project.pieces[1].glassSheetId).toBe('sheet-custom');
+    // New piece drawn in Illustrator assigned to default sheet
+    expect(merged.project.pieces[2].label).toBe('new-accent');
+    expect(merged.project.pieces[2].glassSheetId).toBe('sheet-cobalt');
+    expect(parseProject(merged.project).ok).toBe(true);
   });
 });

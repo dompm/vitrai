@@ -1,5 +1,6 @@
-import type { Project, Scale, SolderColor } from '../types';
+import type { Piece, Project, Scale, SolderColor } from '../types';
 import { pieceToSvgPath } from './geometry';
+import type { SvgImportedPiece } from './svgImport';
 
 const METADATA_ID = 'vitrai-project';
 const FORMAT_ID = 'vitrai-svg';
@@ -35,6 +36,14 @@ function sanitizeXmlId(raw: string, fallback: string): string {
     .replace(/[^a-zA-Z0-9_-]+/g, '-')
     .replace(/^-+|-+$/g, '');
   return cleaned || fallback;
+}
+
+export function toVitraiProjectGroupId(projectName: string): string {
+  return `vitrai-project-${sanitizeXmlId(projectName, 'pattern')}`;
+}
+
+export function toVitraiPieceElementId(pieceId: string, fallbackIndex: number): string {
+  return `vitrai-piece-${sanitizeXmlId(pieceId, String(fallbackIndex))}`;
 }
 
 function getSolderStrokeWidth(scale: Scale | null, width: number, customWidthMM?: number): number {
@@ -122,7 +131,7 @@ export function serializeProjectToSvg(project: Project): string {
     const d = pieceToSvgPath(piece.polygon, piece.curvePoints);
     if (!d) continue;
 
-    let pieceId = `vitrai-piece-${sanitizeXmlId(piece.id, String(i + 1))}`;
+    let pieceId = toVitraiPieceElementId(piece.id, i + 1);
     if (usedIds.has(pieceId)) {
       pieceId = `${pieceId}-${i + 1}`;
     }
@@ -144,7 +153,7 @@ export function serializeProjectToSvg(project: Project): string {
 
   // Escape any `]]>` sequence inside JSON using valid JSON unicode escape so CDATA cannot terminate early.
   const safeJson = JSON.stringify(envelope).replace(/]]>/g, ']]\\u003e');
-  const projectGroupId = `vitrai-project-${sanitizeXmlId(project.name, 'pattern')}`;
+  const projectGroupId = toVitraiProjectGroupId(project.name);
 
   const lines = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
@@ -199,4 +208,120 @@ export function parseVitraiSvg(svgText: string): VitraiSvgParseResult {
   }
 
   return { kind: 'plain-svg' };
+}
+
+function extractSentinelIds(svgText: string): { projectGroupIds: Set<string>; pieceIds: Set<string> } {
+  const projectGroupIds = new Set<string>();
+  const pieceIds = new Set<string>();
+  const idRe = /\bid\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  let match: RegExpExecArray | null;
+  while ((match = idRe.exec(svgText)) !== null) {
+    const id = match[1] ?? match[2] ?? '';
+    if (id.startsWith('vitrai-project-')) projectGroupIds.add(id);
+    else if (id.startsWith('vitrai-piece-')) pieceIds.add(id);
+  }
+  return { projectGroupIds, pieceIds };
+}
+
+/**
+ * Find the best matching local project for an externally edited Vitrai SVG
+ * (e.g. one whose `<metadata>` was stripped by Illustrator/Figma) by matching
+ * `vitrai-piece-*` and `vitrai-project-*` sentinel IDs.
+ */
+export function findMatchingProject(svgText: string, candidates: Project[]): Project | null {
+  const { projectGroupIds, pieceIds } = extractSentinelIds(svgText);
+  if (projectGroupIds.size === 0 && pieceIds.size === 0) return null;
+
+  let best: Project | null = null;
+  let bestScore = 0;
+
+  for (const candidate of candidates) {
+    let pieceOverlap = 0;
+    const usedIds = new Set<string>();
+    for (let i = 0; i < candidate.pieces.length; i++) {
+      let elemId = toVitraiPieceElementId(candidate.pieces[i].id, i + 1);
+      if (usedIds.has(elemId)) elemId = `${elemId}-${i + 1}`;
+      usedIds.add(elemId);
+      if (pieceIds.has(elemId)) pieceOverlap++;
+    }
+    const groupMatch = projectGroupIds.has(toVitraiProjectGroupId(candidate.name)) ? 1 : 0;
+    const score = pieceOverlap * 10 + groupMatch;
+    if (score > bestScore) {
+      bestScore = score;
+      best = candidate;
+    }
+  }
+
+  return best;
+}
+
+export interface MergedSvgProjectResult {
+  project: Project;
+  matchedCount: number;
+  addedCount: number;
+}
+
+/**
+ * Merge edited SVG piece geometry back into a known base project, preserving
+ * glass sheets, crops, calibration, solder settings, and per-piece glass
+ * assignments/transforms for every piece whose `vitrai-piece-*` ID matches.
+ */
+export function mergeEditedSvgIntoProject(
+  base: Project,
+  importedPieces: SvgImportedPiece[],
+): MergedSvgProjectResult {
+  const pieceByElemId = new Map<string, Piece>();
+  const usedIds = new Set<string>();
+  for (let i = 0; i < base.pieces.length; i++) {
+    const piece = base.pieces[i];
+    let elemId = toVitraiPieceElementId(piece.id, i + 1);
+    if (usedIds.has(elemId)) elemId = `${elemId}-${i + 1}`;
+    usedIds.add(elemId);
+    pieceByElemId.set(elemId, piece);
+  }
+
+  const consumed = new Set<string>();
+  const defaultSheetId = base.sheets[0]?.id ?? '';
+  const nextPieces: Piece[] = [];
+  let matchedCount = 0;
+  let addedCount = 0;
+
+  for (let i = 0; i < importedPieces.length; i++) {
+    const imported = importedPieces[i];
+    const key = imported.label;
+    const matched = key && !consumed.has(key) ? pieceByElemId.get(key) : undefined;
+
+    if (matched && key) {
+      consumed.add(key);
+      matchedCount++;
+      const { anchorTypes: _dropAnchorTypes, ...rest } = matched;
+      nextPieces.push({
+        ...rest,
+        polygon: imported.polygon,
+        curvePoints: imported.curvePoints,
+      });
+    } else {
+      addedCount++;
+      const cleanLabel = imported.label && !imported.label.startsWith('vitrai-piece-')
+        ? imported.label
+        : String(nextPieces.length + 1);
+      nextPieces.push({
+        id: `svg-${Date.now()}-${i}`,
+        label: cleanLabel,
+        polygon: imported.polygon,
+        curvePoints: imported.curvePoints,
+        glassSheetId: defaultSheetId,
+        transform: { x: 200, y: 200, rotation: 0, scale: 1 },
+      });
+    }
+  }
+
+  return {
+    project: {
+      ...base,
+      pieces: nextPieces,
+    },
+    matchedCount,
+    addedCount,
+  };
 }

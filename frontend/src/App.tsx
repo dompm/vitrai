@@ -37,7 +37,13 @@ import {
 import { proposeStainedGlassCellsFromUrl, type ProposedGlassCell } from './utils/autoSegment';
 import { importSvg } from './utils/svgRasterize';
 import type { SvgCanvasTarget, SvgImportMode } from './utils/svgImport';
-import { parseVitraiSvg, serializeProjectToSvg } from './utils/projectSvg';
+import {
+  findMatchingProject,
+  mergeEditedSvgIntoProject,
+  parseVitraiSvg,
+  serializeProjectToSvg,
+} from './utils/projectSvg';
+import { listProjects, loadProjectFromOPFS } from './storage/opfs';
 import { getSamBackend } from './samBackend';
 import type { BoundingBox, GlassSheet, CurvePoint, Scale, Project } from './types';
 import {
@@ -1526,6 +1532,7 @@ export function App() {
     initializedCanvas: boolean;
     target?: SvgCanvasTarget;
     externallyEdited?: boolean;
+    recoveredGlass?: boolean;
   } | null>(null);
 
   const isSvgFile = (file: File) =>
@@ -1539,6 +1546,48 @@ export function App() {
         handleProjectFileData(vitraiSvg.project);
         setSvgImportFeedback(null);
         return;
+      }
+
+      if (vitraiSvg.kind === 'externally-edited') {
+        let baseProject: Project | null = vitraiSvg.project ?? null;
+        if (!baseProject) {
+          const candidates: Project[] = [project];
+          const savedNames = await listProjects();
+          for (const savedName of savedNames) {
+            try {
+              const loaded = await loadProjectFromOPFS(savedName);
+              if (loaded) candidates.push(loaded);
+            } catch {
+              // Ignore unreadable OPFS entries when scanning for a match.
+            }
+          }
+          baseProject = findMatchingProject(svgText, candidates);
+        }
+
+        if (baseProject) {
+          const target: SvgCanvasTarget = {
+            width: baseProject.patternWidth || 1200,
+            height: baseProject.patternHeight || 1200,
+          };
+          const result = await importSvg(svgText, { mode: 'shapes', target });
+          if (result.pieces.length > 0) {
+            const merged = mergeEditedSvgIntoProject(baseProject, result.pieces);
+            if (merged.matchedCount > 0) {
+              handleProjectFileData(merged.project);
+              setSvgImportFeedback({
+                svgText,
+                mode: 'shapes',
+                count: merged.project.pieces.length,
+                importedPieceIds: merged.project.pieces.map(p => p.id),
+                initializedCanvas: false,
+                target,
+                externallyEdited: true,
+                recoveredGlass: true,
+              });
+              return;
+            }
+          }
+        }
       }
 
       const isEmptyCanvas = !project.patternImageUrl && project.pieces.length === 0;
@@ -2776,21 +2825,29 @@ export function App() {
           {svgImportFeedback && (
             <div className="svg-import-pill" role="status" aria-live="polite">
               <span className="svg-import-pill-text">
-                {svgImportFeedback.count === 0
-                  ? t('svgImportEmpty')
-                  : svgImportFeedback.mode === 'shapes'
-                    ? t('svgImportSummaryShapes', { count: svgImportFeedback.count })
-                    : t('svgImportSummaryLines', { count: svgImportFeedback.count })}
-                {svgImportFeedback.externallyEdited ? ` · ${t('svgExternallyEditedNotice')}` : ''}
+                {svgImportFeedback.recoveredGlass
+                  ? t('svgRecoveredFromStorage', { count: svgImportFeedback.count })
+                  : (
+                    <>
+                      {svgImportFeedback.count === 0
+                        ? t('svgImportEmpty')
+                        : svgImportFeedback.mode === 'shapes'
+                          ? t('svgImportSummaryShapes', { count: svgImportFeedback.count })
+                          : t('svgImportSummaryLines', { count: svgImportFeedback.count })}
+                      {svgImportFeedback.externallyEdited ? ` · ${t('svgExternallyEditedNotice')}` : ''}
+                    </>
+                  )}
               </span>
-              {svgImportFeedback.count === 0 ? (
-                <button className="svg-import-pill-action" onClick={handleUseSvgAsBackground}>
-                  {t('svgUseAsBackground')}
-                </button>
-              ) : (
-                <button className="svg-import-pill-action" onClick={() => void handleSwitchSvgImportMode()}>
-                  {svgImportFeedback.mode === 'shapes' ? t('svgSwitchToLines') : t('svgSwitchToShapes')}
-                </button>
+              {!svgImportFeedback.recoveredGlass && (
+                svgImportFeedback.count === 0 ? (
+                  <button className="svg-import-pill-action" onClick={handleUseSvgAsBackground}>
+                    {t('svgUseAsBackground')}
+                  </button>
+                ) : (
+                  <button className="svg-import-pill-action" onClick={() => void handleSwitchSvgImportMode()}>
+                    {svgImportFeedback.mode === 'shapes' ? t('svgSwitchToLines') : t('svgSwitchToShapes')}
+                  </button>
+                )
               )}
               <button
                 className="svg-import-pill-close"
