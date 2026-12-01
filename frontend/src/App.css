@@ -284,6 +284,9 @@ html, body, #root {
 
 .sheet-tab-label {
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 160px;
 }
 
 .sheet-tab-count {
