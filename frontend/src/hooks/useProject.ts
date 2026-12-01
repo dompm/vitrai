@@ -1153,6 +1153,14 @@ export function useProject() {
   const updateSolderColor = useCallback((color: SolderColor) => {
     updateProject(prev => ({ ...prev, solderColor: color }));
   }, [updateProject]);
+
+  const ignoreSeamGap = useCallback((gapId: string) => {
+    updateProject(prev => {
+      const existing = prev.ignoredGapIds ?? [];
+      if (existing.includes(gapId)) return prev;
+      return { ...prev, ignoredGapIds: [...existing, gapId] };
+    });
+  }, [updateProject]);
   const startBlankCanvas = useCallback(() => {
     const W = 1200;
     const H = 1200;
@@ -1454,6 +1462,7 @@ export function useProject() {
     unmarkPiecePending,
     updateSolderWidthMM,
     updateSolderColor,
+    ignoreSeamGap,
     undo,
     redo,
     canUndo: undoStack.length > 0,

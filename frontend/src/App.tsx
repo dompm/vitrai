@@ -546,6 +546,7 @@ export function App() {
     unmarkPiecePending,
     updateSolderWidthMM,
     updateSolderColor,
+    ignoreSeamGap,
     undo,
     redo,
     canUndo,
@@ -1639,17 +1640,16 @@ export function App() {
   };
 
   const [showSeamGaps, setShowSeamGaps] = useState(false);
-  const [ignoredGapIds, setIgnoredGapIds] = useState<Set<string>>(() => new Set());
 
   const detectedSeamGaps = useMemo(
     () => (project.projectType === 'lamp' ? [] : detectSeamGaps(project.pieces, project.patternScale)),
     [project.pieces, project.patternScale, project.projectType],
   );
 
-  const visibleSeamGaps = useMemo(
-    () => detectedSeamGaps.filter(g => !ignoredGapIds.has(g.id)),
-    [detectedSeamGaps, ignoredGapIds],
-  );
+  const visibleSeamGaps = useMemo(() => {
+    const ignored = new Set(project.ignoredGapIds ?? []);
+    return detectedSeamGaps.filter(g => !ignored.has(g.id));
+  }, [detectedSeamGaps, project.ignoredGapIds]);
 
   useEffect(() => {
     if (visibleSeamGaps.length === 0 && showSeamGaps) {
@@ -1675,11 +1675,7 @@ export function App() {
   }
 
   function handleIgnoreSeamGap(gapId: string) {
-    setIgnoredGapIds(prev => {
-      const next = new Set(prev);
-      next.add(gapId);
-      return next;
-    });
+    ignoreSeamGap(gapId);
   }
 
   const isPrintReady = !!project.patternScale && project.patternScale.pxPerUnit > 0 && project.pieces.length > 0;

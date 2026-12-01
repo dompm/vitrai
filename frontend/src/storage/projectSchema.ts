@@ -304,7 +304,7 @@ export function parseProject(raw: unknown): ParseProjectResult {
 
   const {
     name, patternImageUrl, patternWidth, patternHeight, patternCrop, patternScale,
-    solderWidthMM, solderColor, projectType,
+    solderWidthMM, solderColor, projectType, ignoredGapIds,
     pieces: _pieces, sheets: _sheets, lampConfig: _lampConfig, version: _version,
     ...rest
   } = migrated;
@@ -327,6 +327,10 @@ export function parseProject(raw: unknown): ParseProjectResult {
   }
   if (projectType === 'flat' || projectType === 'lamp') project.projectType = projectType;
   if (lampConfig) project.lampConfig = lampConfig;
+  if (Array.isArray(ignoredGapIds)) {
+    const valid = ignoredGapIds.filter((id): id is string => isString(id) && id.length > 0);
+    if (valid.length > 0) project.ignoredGapIds = valid;
+  }
 
   return { ok: true, project, repairs };
 }
