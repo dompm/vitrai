@@ -1232,12 +1232,63 @@ function pruneContourHooksAndBlisters(
   return cur;
 }
 
+const CANONICAL_FIT_PERIMETER_PX = 800;
+
 /**
  * Convert a faceted polygon (e.g. from SAM2 segmentation or manual drawing) into
  * structural anchor vertices + fitted cubic Bézier curves (`curvePoints`), while
  * keeping any edge that lies along a neighbor polygon locked flush to the seam.
  */
 export function fitSmoothPieceCurves(
+  rawPolygon: Point[],
+  neighbors: Point[][] = [],
+  options: { cornerAngleDeg?: number; maxTurnPerSpanDeg?: number; seamTolerancePx?: number; preserveBevels?: boolean } = {},
+): {
+  polygon: Point[];
+  curvePoints: CurvePoint[];
+  anchorTypes: ('corner' | 'smooth')[];
+} {
+  if (rawPolygon.length < 3) {
+    return { polygon: rawPolygon, curvePoints: [], anchorTypes: rawPolygon.map(() => 'corner') };
+  }
+
+  // The multi-scale corner windows, blister/bevel thresholds, and cubic fit error
+  // tolerances below are calibrated around ~400–800px perimeters. High-resolution
+  // photos (e.g. 3072×4080 phone shots where a piece perimeter is 3000–6000px) hit
+  // the pixel caps and collapse corner windows inside SAM2's Gaussian-blurred fillets.
+  // Normalize large polygons into the canonical perimeter space, fit, and scale back
+  // so corner detection and curve parsimony are resolution-independent.
+  let rawPerim = 0;
+  for (let i = 0; i < rawPolygon.length; i++) {
+    const a = rawPolygon[i];
+    const b = rawPolygon[(i + 1) % rawPolygon.length];
+    rawPerim += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  if (rawPerim > CANONICAL_FIT_PERIMETER_PX) {
+    const normScale = CANONICAL_FIT_PERIMETER_PX / rawPerim;
+    const invScale = 1 / normScale;
+    const scaledPoly: Point[] = rawPolygon.map(([x, y]) => [x * normScale, y * normScale]);
+    const scaledNeighbors: Point[][] = neighbors.map(nb => nb.map(([x, y]) => [x * normScale, y * normScale]));
+    const seamTol = options.seamTolerancePx ?? 2.5;
+    const fitted = fitSmoothPieceCurvesCore(scaledPoly, scaledNeighbors, {
+      ...options,
+      seamTolerancePx: seamTol * normScale,
+    });
+    return {
+      polygon: fitted.polygon.map(([x, y]): Point => [x * invScale, y * invScale]),
+      curvePoints: fitted.curvePoints.map(cp => ({
+        ...cp,
+        ctrl: [cp.ctrl[0] * invScale, cp.ctrl[1] * invScale] as Point,
+        ...(cp.ctrl2 ? { ctrl2: [cp.ctrl2[0] * invScale, cp.ctrl2[1] * invScale] as Point } : {}),
+      })),
+      anchorTypes: fitted.anchorTypes,
+    };
+  }
+
+  return fitSmoothPieceCurvesCore(rawPolygon, neighbors, options);
+}
+
+function fitSmoothPieceCurvesCore(
   rawPolygon: Point[],
   neighbors: Point[][] = [],
   options: { cornerAngleDeg?: number; maxTurnPerSpanDeg?: number; seamTolerancePx?: number; preserveBevels?: boolean } = {},
@@ -1611,7 +1662,8 @@ export function fitSmoothPieceCurves(
     }
   }
 
-  // 5. Enforce G1 tangent collinearity across every free 'smooth' anchor using the solved cubic handles
+  // 5. Enforce G1 tangent collinearity across every free 'smooth' anchor using the solved cubic handles,
+  //    unless the independently fitted incoming and outgoing tangents meet at a genuine corner kink.
   for (let a = 0; a < m; a++) {
     if (newAnchorTypes[a] !== 'smooth') continue;
     const prevEdgeIdx = (a - 1 + m) % m;
@@ -1619,31 +1671,41 @@ export function fitSmoothPieceCurves(
     if (chains[prevEdgeIdx]?.locked || chains[nextEdgeIdx]?.locked) continue;
     const cpPrev = curvePoints.find(c => c.edgeIdx === prevEdgeIdx);
     const cpNext = curvePoints.find(c => c.edgeIdx === nextEdgeIdx);
-    if (!cpPrev || !cpNext) continue;
 
     const anchor = newPolygon[a];
     const prevStart = newPolygon[prevEdgeIdx];
     const nextEnd = newPolygon[(a + 1) % m];
-    const [prevC1, prevC2] = curveToCubicControls(prevStart, anchor, cpPrev);
-    const [nextC1, nextC2] = curveToCubicControls(anchor, nextEnd, cpNext);
+    const prevCtrl = cpPrev ? curveToCubicControls(prevStart, anchor, cpPrev) : null;
+    const nextCtrl = cpNext ? curveToCubicControls(anchor, nextEnd, cpNext) : null;
 
-    const vInX = prevC2[0] - anchor[0];
-    const vInY = prevC2[1] - anchor[1];
-    const vOutX = nextC1[0] - anchor[0];
-    const vOutY = nextC1[1] - anchor[1];
+    const vInX = (prevCtrl ? prevCtrl[1][0] : prevStart[0]) - anchor[0];
+    const vInY = (prevCtrl ? prevCtrl[1][1] : prevStart[1]) - anchor[1];
+    const vOutX = (nextCtrl ? nextCtrl[0][0] : nextEnd[0]) - anchor[0];
+    const vOutY = (nextCtrl ? nextCtrl[0][1] : nextEnd[1]) - anchor[1];
     const lenIn = Math.hypot(vInX, vInY);
     const lenOut = Math.hypot(vOutX, vOutY);
     if (lenIn < 1e-3 || lenOut < 1e-3) continue;
 
     const uIn = [vInX / lenIn, vInY / lenIn];
     const uOut = [vOutX / lenOut, vOutY / lenOut];
+
+    // Turning angle between incoming travel direction (-uIn) and outgoing direction (uOut).
+    const tangentDot = Math.max(-1, Math.min(1, -(uIn[0] * uOut[0] + uIn[1] * uOut[1])));
+    const tangentTurn = Math.acos(tangentDot);
+    if (tangentTurn >= cornerAngleRad * 0.8) {
+      newAnchorTypes[a] = 'corner';
+      continue;
+    }
+
+    if (!cpPrev || !cpNext || !prevCtrl || !nextCtrl) continue;
+
     const tHat = normalizeVec(uOut[0] - uIn[0], uOut[1] - uIn[1]);
     if (Math.hypot(tHat[0], tHat[1]) < 1e-3) continue;
 
     const alignedPrevC2: Point = [anchor[0] - tHat[0] * lenIn, anchor[1] - tHat[1] * lenIn];
     const alignedNextC1: Point = [anchor[0] + tHat[0] * lenOut, anchor[1] + tHat[1] * lenOut];
-    Object.assign(cpPrev, makeCubicCurvePoint(prevEdgeIdx, prevC1, alignedPrevC2));
-    Object.assign(cpNext, makeCubicCurvePoint(nextEdgeIdx, alignedNextC1, nextC2));
+    Object.assign(cpPrev, makeCubicCurvePoint(prevEdgeIdx, prevCtrl[0], alignedPrevC2));
+    Object.assign(cpNext, makeCubicCurvePoint(nextEdgeIdx, alignedNextC1, nextCtrl[1]));
   }
 
   return { polygon: newPolygon, curvePoints, anchorTypes: newAnchorTypes };

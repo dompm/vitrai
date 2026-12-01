@@ -2802,10 +2802,10 @@ export function ResultPanel({
                   )}
                   {tutorialStep === 'cut-first-piece' && project.pieces.length === 0 && (
                     <Rect
-                      x={924.124254866509}
-                      y={1487.1442620225096}
-                      width={2505.188986758742 - 924.124254866509}
-                      height={2998.9258239124047 - 1487.1442620225096}
+                      x={815}
+                      y={1415}
+                      width={2560 - 815}
+                      height={3015 - 1415}
                       stroke={CANVAS.selection}
                       strokeWidth={3 / es}
                       dash={[10 / es, 6 / es]}
