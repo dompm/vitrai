@@ -330,6 +330,25 @@ describe('seam snapping and curve fitting for fabrication', () => {
     expect(fitted.polygon.length).toBeLessThanOrEqual(4);
     expect(fitted.curvePoints.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('produces resolution-independent corners and anchor counts on 4K-scale polygons', () => {
+    // Same crescent leaf scaled 8x (perimeter ~3800px, matching a 3072x4080 photo)
+    const scale = 8;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      pts.push([200 * t * scale, (100 - 70 * Math.sin(Math.PI * t)) * scale]);
+    }
+    for (let i = 19; i >= 1; i--) {
+      const t = i / 20;
+      pts.push([200 * t * scale, (100 + 35 * Math.sin(Math.PI * t)) * scale]);
+    }
+
+    const fitted = fitSmoothPieceCurves(pts, [], { cornerAngleDeg: 40 });
+    expect(fitted.anchorTypes.filter(t => t === 'corner')).toHaveLength(2);
+    expect(fitted.polygon.length).toBeLessThanOrEqual(4);
+    expect(fitted.curvePoints.length).toBeGreaterThanOrEqual(2);
+  });
 });
 
 
