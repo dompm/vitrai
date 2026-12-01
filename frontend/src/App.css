@@ -2025,11 +2025,44 @@ html, body, #root {
 }
 
 /* Onboarding Flow */
+.onboarding-empty-state {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow-y: auto;
+  color: var(--text-soft);
+  padding: 40px;
+  text-align: center;
+}
+
+.onboarding-empty-inner {
+  max-width: 800px;
+  width: 100%;
+}
+
+.onboarding-heading {
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(1.5rem, 1.2rem + 1.5vw, 2rem);
+  font-weight: 400;
+  color: var(--text-bright);
+  margin-bottom: 32px;
+  text-wrap: balance;
+}
+
 .onboarding-grid {
   display: flex;
   gap: 20px;
   justify-content: center;
   flex-wrap: wrap;
+}
+
+.onboarding-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .onboarding-card {
@@ -2086,6 +2119,65 @@ html, body, #root {
   line-height: 1.4;
   margin: 0;
   opacity: 0.8;
+}
+
+@media (max-width: 768px) {
+  .onboarding-empty-state {
+    align-items: flex-start;
+    padding: 20px 14px 24px;
+    text-align: left;
+  }
+
+  .onboarding-heading {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  .onboarding-grid {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .onboarding-card {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    text-align: left;
+    padding: 14px 16px;
+    gap: 14px;
+    min-height: 76px;
+  }
+
+  .onboarding-card-icon {
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
+    margin-bottom: 0;
+  }
+
+  .onboarding-card-icon svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .onboarding-card-body {
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  .onboarding-card h3 {
+    font-size: 1rem;
+    margin: 0 0 3px 0;
+  }
+
+  .onboarding-card p {
+    font-size: 0.82rem;
+    line-height: 1.35;
+  }
+
+  .tutorial-modal-card {
+    padding: 20px 16px;
+  }
 }
 .snap-settings-popover {
   position: absolute;

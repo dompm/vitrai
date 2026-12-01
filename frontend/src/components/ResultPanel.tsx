@@ -2281,17 +2281,19 @@ export function ResultPanel({
           </div>
         )}
         {!project.patternImageUrl && !project.patternScale ? (
-          <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-soft)', padding: 40, textAlign: 'center' }}>
-            <div style={{ maxWidth: 800 }}>
-              <p style={{ fontFamily: '"Instrument Serif", Georgia, serif', fontSize: '2rem', fontWeight: 400, color: 'var(--text-bright)', marginBottom: 32 }}>What would you like to build?</p>
+          <div className="onboarding-empty-state">
+            <div className="onboarding-empty-inner">
+              <p className="onboarding-heading">What would you like to build?</p>
               
               <div className="onboarding-grid">
                 <label className="onboarding-card">
                   <div className="onboarding-card-icon">
                     <IconUpload size={28} />
                   </div>
-                  <h3>Trace an Image</h3>
-                  <p>Upload a 2D pattern image to trace stained glass pieces over.</p>
+                  <div className="onboarding-card-body">
+                    <h3>Trace an Image</h3>
+                    <p>Upload a 2D pattern image to trace stained glass pieces over.</p>
+                  </div>
                   <input type="file" accept="image/*,.svg,image/svg+xml" style={{ display: 'none' }} onChange={onUploadPattern} />
                 </label>
 
@@ -2299,8 +2301,10 @@ export function ResultPanel({
                   <div className="onboarding-card-icon">
                     <IconSquare size={28} />
                   </div>
-                  <h3>Blank Flat Canvas</h3>
-                  <p>Start with a blank workspace to draw a flat window from scratch.</p>
+                  <div className="onboarding-card-body">
+                    <h3>Blank Flat Canvas</h3>
+                    <p>Start with a blank workspace to draw a flat window from scratch.</p>
+                  </div>
                 </button>
 
                 {onStartLampMode && (
@@ -2308,8 +2312,10 @@ export function ResultPanel({
                     <div className="onboarding-card-icon">
                       <IconLamp size={28} />
                     </div>
-                    <h3>3D Lamp Shade</h3>
-                    <p>Design a 3D lamp, draw patterns across its facets, and preview in real-time.</p>
+                    <div className="onboarding-card-body">
+                      <h3>3D Lamp Shade</h3>
+                      <p>Design a 3D lamp, draw patterns across its facets, and preview in real-time.</p>
+                    </div>
                   </button>
                 )}
               </div>
