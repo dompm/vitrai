@@ -44,6 +44,7 @@ export interface EvalCaseResult {
   scenario: string;
   rawVertexCount: number;
   anchorCount: number;
+  curveCount: number;
   cornerCount: number;
   smoothCount: number;
   trueCornerCount: number;
@@ -262,6 +263,54 @@ export function buildSyntheticShapes(): SyntheticShapeSpec[] {
     shapes.push({ name: 'teardrop', category: 'mixed', gtPolygon: poly, trueCorners: [tip], maxReasonableAnchors: 8 });
   }
 
+  // 14. Gentle-arc panel (4 sharp corners, 3 straight sides, 1 subtle ~3.5% curved top edge)
+  // Guards against overly aggressive straightness thresholds that flatten real gentle curves.
+  {
+    const tl: Pt = [0.1, 0.24];
+    const tr: Pt = [0.9, 0.24];
+    const br: Pt = [0.9, 0.80];
+    const bl: Pt = [0.1, 0.80];
+    const topArc: Pt[] = [];
+    for (let i = 0; i < 40; i++) {
+      const t = i / 40;
+      topArc.push([0.1 + 0.8 * t, 0.24 - 0.028 * Math.sin(Math.PI * t)]);
+    }
+    const poly = [
+      ...topArc,
+      ...sampleSegment(tr, br, 30),
+      ...sampleSegment(br, bl, 40),
+      ...sampleSegment(bl, tl, 30),
+    ];
+    shapes.push({ name: 'gentle_arc_panel', category: 'mixed', gtPolygon: poly, trueCorners: [tl, tr, br, bl], maxReasonableAnchors: 6 });
+  }
+
+  // 15. S-curve ribbon (4 sharp corners, 2 opposite smooth S-curved long edges)
+  {
+    const tl: Pt = [0.08, 0.30];
+    const tr: Pt = [0.92, 0.26];
+    const br: Pt = [0.92, 0.66];
+    const bl: Pt = [0.08, 0.70];
+    const poly = [
+      ...sampleCubic(tl, [0.38, 0.14], [0.62, 0.44], tr, 50),
+      ...sampleSegment(tr, br, 25),
+      ...sampleCubic(br, [0.62, 0.84], [0.38, 0.54], bl, 50),
+      ...sampleSegment(bl, tl, 25),
+    ];
+    shapes.push({ name: 's_curve_ribbon', category: 'mixed', gtPolygon: poly, trueCorners: [tl, tr, br, bl], maxReasonableAnchors: 8 });
+  }
+
+  // 16. Square (1:1 aspect ratio — matches small border squares like PIERCE)
+  {
+    const c: Pt[] = [[0.15, 0.15], [0.85, 0.15], [0.85, 0.85], [0.15, 0.85]];
+    const poly = [
+      ...sampleSegment(c[0], c[1], 35),
+      ...sampleSegment(c[1], c[2], 35),
+      ...sampleSegment(c[2], c[3], 35),
+      ...sampleSegment(c[3], c[0], 35),
+    ];
+    shapes.push({ name: 'square', category: 'geometric', gtPolygon: poly, trueCorners: c, maxReasonableAnchors: 6 });
+  }
+
   return shapes;
 }
 
@@ -269,6 +318,7 @@ export const EVAL_SCENARIOS: EvalScaleScenario[] = [
   { name: '800px_med', imageW: 800, imageH: 800, pieceBoxNorm: [0.25, 0.25, 0.45, 0.45] },
   { name: '1600px_med', imageW: 1600, imageH: 1600, pieceBoxNorm: [0.25, 0.25, 0.45, 0.45] },
   { name: '4k_tutorial_large', imageW: 3072, imageH: 4080, pieceBoxNorm: [0.25, 0.35, 0.52, 0.38] },
+  { name: '3k_small_pane', imageW: 3000, imageH: 1886, pieceBoxNorm: [0.13, 0.215, 0.06, 0.09] },
   { name: '4k_tutorial_small', imageW: 3072, imageH: 4080, pieceBoxNorm: [0.20, 0.30, 0.16, 0.12] },
 ];
 
@@ -475,6 +525,7 @@ export function runSyntheticContourBenchmark(options?: {
         scenario: scenario.name,
         rawVertexCount: rawPoly.length,
         anchorCount: fitted.polygon.length,
+        curveCount: fitted.curvePoints.length,
         cornerCount: emittedCorners.length,
         smoothCount: fitted.polygon.length - emittedCorners.length,
         trueCornerCount: trueCornersOrig.length,
