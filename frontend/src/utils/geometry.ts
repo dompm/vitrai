@@ -1630,8 +1630,8 @@ function fitSmoothPieceCurvesCore(
         const bothCorners = newAnchorTypes[i] === 'corner' && newAnchorTypes[(i + 1) % m] === 'corner';
         if (bothCorners) {
           if (
-            maxDev <= Math.max(2.3, Math.min(3.8, chordLen * 0.02)) ||
-            maxMidDev <= Math.max(2.0, Math.min(3.4, chordLen * 0.016))
+            maxDev <= Math.max(3.0, Math.min(10.0, chordLen * 0.048)) ||
+            maxMidDev <= Math.max(2.5, Math.min(8.5, chordLen * 0.04))
           ) {
             continue;
           }
