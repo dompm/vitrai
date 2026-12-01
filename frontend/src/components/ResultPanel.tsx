@@ -955,13 +955,18 @@ export function ResultPanel({
 }: ResultPanelProps) {
   const { t } = useTranslation();
   const [activeGapId, setActiveGapId] = useState<string | null>(null);
+  const [hoveredGapPieceId, setHoveredGapPieceId] = useState<string | null>(null);
+  const [gapPopoverOffset, setGapPopoverOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   useEffect(() => {
     if (!showSeamGaps) {
       setActiveGapId(null);
+      setHoveredGapPieceId(null);
+      setGapPopoverOffset({ x: 0, y: 0 });
       return;
     }
     if (activeGapId && !seamGaps.some(g => g.id === activeGapId)) {
       setActiveGapId(null);
+      setHoveredGapPieceId(null);
     }
   }, [showSeamGaps, seamGaps, activeGapId]);
   const selectedPieceIdSet = useMemo(() => new Set(selectedPieceIds), [selectedPieceIds]);
@@ -3232,6 +3237,48 @@ export function ResultPanel({
                       </Group>
                     );
                   })()}
+                  {showSeamGaps && activeGapId && (() => {
+                    const activeGap = seamGaps.find(g => g.id === activeGapId);
+                    if (!activeGap) return null;
+                    const badgeR = Math.max(11 / es, 5);
+                    return activeGap.adjacentPieces.slice(0, 4).map(adj => {
+                      const adjPiece = project.pieces.find(p => p.id === adj.pieceId);
+                      if (!adjPiece) return null;
+                      const geom = getPieceGeometry(adjPiece.polygon, adjPiece.curvePoints);
+                      const isHovered = hoveredGapPieceId === adj.pieceId;
+                      return (
+                        <Group key={`gap-adj-${adj.pieceId}`} listening={false}>
+                          {isHovered && (
+                            <Line
+                              points={geom.flatPoints}
+                              closed
+                              fill="rgba(192, 138, 31, 0.28)"
+                              stroke="#d4a13a"
+                              strokeWidth={2.6 / es}
+                            />
+                          )}
+                          <Circle
+                            x={geom.centroid.x}
+                            y={geom.centroid.y}
+                            radius={badgeR}
+                            fill={isHovered ? '#c08a1f' : 'rgba(29, 27, 24, 0.85)'}
+                            stroke="#ffffff"
+                            strokeWidth={1.6 / es}
+                          />
+                          <KonvaText
+                            x={geom.centroid.x - badgeR}
+                            y={geom.centroid.y - badgeR * 0.52}
+                            width={badgeR * 2}
+                            align="center"
+                            text={String(adj.pieceIndex + 1)}
+                            fontSize={badgeR * 0.95}
+                            fontStyle="bold"
+                            fill="#ffffff"
+                          />
+                        </Group>
+                      );
+                    });
+                  })()}
                   {showSeamGaps && seamGaps.length > 0 && seamGaps.map(gap => {
                     const isActive = gap.id === activeGapId;
                     const flat = gap.polygon.flat();
@@ -3241,10 +3288,12 @@ export function ResultPanel({
                         key={gap.id}
                         onClick={e => {
                           e.cancelBubble = true;
+                          setHoveredGapPieceId(null);
                           setActiveGapId(prev => (prev === gap.id ? null : gap.id));
                         }}
                         onTap={e => {
                           e.cancelBubble = true;
+                          setHoveredGapPieceId(null);
                           setActiveGapId(prev => (prev === gap.id ? null : gap.id));
                         }}
                         onMouseEnter={() => setCursor('pointer')}
@@ -3305,61 +3354,73 @@ export function ResultPanel({
             {showSeamGaps && activeGapId && (() => {
               const gap = seamGaps.find(g => g.id === activeGapId);
               if (!gap) return null;
-              const sc = toScreenCoords(gap.cx, gap.cy, viewport.pan, viewport.effectiveScale);
               const sheetMap = new Map(project.sheets.map(s => [s.id, s]));
               const widthLabel = gap.maxWidthMm !== null ? `${gap.maxWidthMm.toFixed(1)} mm` : `${Math.round(gap.maxWidthPx)} px`;
               return (
                 <div
                   className="seam-gap-popover"
-                  style={{ left: sc.x, top: sc.y }}
+                  style={{
+                    right: 16 - gapPopoverOffset.x,
+                    top: 16 + gapPopoverOffset.y,
+                  }}
                   onMouseDown={e => e.stopPropagation()}
                 >
-                  <div className="seam-gap-popover-header">
-                    <span className="seam-gap-popover-title">{t('seamGapTitle')}</span>
-                    <span className="seam-gap-popover-width">{widthLabel}</span>
-                  </div>
-                  <div className="seam-gap-popover-actions">
-                    {gap.adjacentPieces.slice(0, 4).map(adj => {
-                      const sheet = sheetMap.get(adj.glassSheetId);
-                      return (
-                        <button
-                          key={adj.pieceId}
-                          type="button"
-                          className="seam-gap-action"
-                          onClick={() => {
-                            onExtendPieceIntoGap?.(gap, adj.pieceId);
-                            setActiveGapId(null);
-                          }}
-                        >
-                          <span
-                            className="seam-gap-swatch"
-                            style={{ background: sheet?.swatch || '#999' }}
-                          />
-                          <span>{t('seamGapExtendPiece', { num: adj.pieceIndex + 1 })}</span>
-                        </button>
-                      );
-                    })}
-                    <div className="seam-gap-divider" />
-                    <button
-                      type="button"
-                      className="seam-gap-action secondary"
-                      onClick={() => {
-                        onCreatePieceFromGap?.(gap);
-                        setActiveGapId(null);
-                      }}
-                    >
-                      {t('seamGapCreatePiece')}
-                    </button>
-                    <button
-                      type="button"
-                      className="seam-gap-action secondary"
-                      onClick={() => {
-                        onIgnoreSeamGap?.(gap.id);
-                        setActiveGapId(null);
-                      }}
-                    >
-                      {t('seamGapIgnore')}
-                    </button>
+                  <DragHandle onDrag={d => setGapPopoverOffset(o => ({ x: o.x + d.x, y: o.y + d.y }))} />
+                  <div className="seam-gap-popover-body">
+                    <div className="seam-gap-popover-header">
+                      <span className="seam-gap-popover-title">{t('seamGapTitle')}</span>
+                      <span className="seam-gap-popover-width">{widthLabel}</span>
+                    </div>
+                    <div className="seam-gap-popover-actions">
+                      {gap.adjacentPieces.slice(0, 4).map(adj => {
+                        const sheet = sheetMap.get(adj.glassSheetId);
+                        return (
+                          <button
+                            key={adj.pieceId}
+                            type="button"
+                            className={`seam-gap-action${hoveredGapPieceId === adj.pieceId ? ' is-hovered' : ''}`}
+                            onMouseEnter={() => setHoveredGapPieceId(adj.pieceId)}
+                            onMouseLeave={() => setHoveredGapPieceId(prev => (prev === adj.pieceId ? null : prev))}
+                            onFocus={() => setHoveredGapPieceId(adj.pieceId)}
+                            onBlur={() => setHoveredGapPieceId(prev => (prev === adj.pieceId ? null : prev))}
+                            onClick={() => {
+                              onExtendPieceIntoGap?.(gap, adj.pieceId);
+                              setHoveredGapPieceId(null);
+                              setActiveGapId(null);
+                            }}
+                          >
+                            <span
+                              className="seam-gap-swatch"
+                              style={{ background: sheet?.swatch || '#999' }}
+                            />
+                            <span>{t('seamGapExtendPiece', { num: adj.pieceIndex + 1 })}</span>
+                          </button>
+                        );
+                      })}
+                      <div className="seam-gap-divider" />
+                      <button
+                        type="button"
+                        className="seam-gap-action secondary"
+                        onClick={() => {
+                          onCreatePieceFromGap?.(gap);
+                          setHoveredGapPieceId(null);
+                          setActiveGapId(null);
+                        }}
+                      >
+                        {t('seamGapCreatePiece')}
+                      </button>
+                      <button
+                        type="button"
+                        className="seam-gap-action secondary"
+                        onClick={() => {
+                          onIgnoreSeamGap?.(gap.id);
+                          setHoveredGapPieceId(null);
+                          setActiveGapId(null);
+                        }}
+                      >
+                        {t('seamGapIgnore')}
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

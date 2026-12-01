@@ -2068,7 +2068,7 @@ export function App() {
         const label = count === 1 ? '1 wide seam gap detected' : count + ' wide seam gaps detected';
         const widthText = widest > 0 ? ' (up to ' + widest.toFixed(1) + ' mm — wider than copper foil)' : '';
         document.getElementById('preflight-banner-root').innerHTML =
-          '<div class="preflight-banner" role="alert">⚠ ' + label + widthText + '. Close gaps in the editor before cutting glass.</div>';
+          '<div class="preflight-banner" role="status">⚠ ' + label + widthText + '. Tip: you may want to tighten wide gaps in the editor before cutting glass.</div>';
       }
 
       function renderPages() {
