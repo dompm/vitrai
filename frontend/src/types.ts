@@ -102,4 +102,5 @@ export interface Project {
   solderColor?: SolderColor;
   projectType?: 'flat' | 'lamp';
   lampConfig?: LampConfig;
+  ignoredGapIds?: string[];
 }
