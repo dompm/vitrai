@@ -1594,11 +1594,48 @@ html, body, #root {
     font-size: 10px;
   }
 
-  /* Keep zoom pill at top-right of canvas so it never collides with bottom dock or inspector tray */
+  /* Hide zoom controls on mobile — pinch-to-zoom is native and canvas space is scarce */
   .viewport-controls {
-    top: 8px;
-    right: 8px;
-    bottom: auto;
+    display: none;
+  }
+
+  /* Make project selector dropdown a full-width, touch-friendly sheet below the header */
+  .project-chevron-btn {
+    min-width: 32px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+  }
+  .project-dropdown {
+    position: fixed;
+    top: calc(54px + env(safe-area-inset-top, 0px));
+    left: 10px;
+    right: 10px;
+    min-width: 0;
+    max-height: 60dvh;
+    overflow-y: auto;
+    border-radius: 12px;
+    padding: 6px;
+    z-index: 1100;
+    box-shadow: 0 16px 40px rgba(28, 25, 23, 0.22);
+  }
+  .project-dropdown-item {
+    min-height: 44px;
+    padding: 10px 12px;
+    font-size: 15px;
+    border-radius: 8px;
+    gap: 10px;
+  }
+  .project-delete-btn {
+    opacity: 0.7;
+    min-width: 36px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
   }
 
   /* Dock PieceProperties cleanly as a bottom inspector tray above the bottom tool dock */
@@ -2227,6 +2264,34 @@ html, body, #root {
 .snap-settings-popover .snap-setting-disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+@media (max-width: 768px) {
+  /* Escape .toolbar overflow-x clipping on mobile by anchoring popovers above the bottom dock */
+  .snap-settings-popover,
+  .solder-popover {
+    position: fixed;
+    left: 10px;
+    right: 10px;
+    bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+    top: auto;
+    width: auto;
+    max-width: 380px;
+    margin: 0 auto;
+    z-index: 1100;
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-shadow: 0 12px 32px rgba(28, 25, 23, 0.22);
+  }
+
+  .solder-popover::before {
+    display: none;
+  }
+
+  .snap-settings-popover label {
+    min-height: 36px;
+    font-size: 14px;
+  }
 }
 
 /* Redesigned welcome grid card */
