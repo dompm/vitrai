@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Project } from '../types';
+import { parseProject, PROJECT_SCHEMA_VERSION } from '../storage/projectSchema';
 import { parseVitraiSvg, serializeProjectToSvg } from './projectSvg';
 import { parseSvgDimensions, parseSvgVectors } from './svgImport';
 
 const sampleProject: Project = {
-  version: 2,
+  version: PROJECT_SCHEMA_VERSION,
   name: 'Tulip Window',
   patternImageUrl: '',
   patternWidth: 1000,
@@ -80,6 +81,7 @@ describe('projectSvg', () => {
     expect(parsed.kind).toBe('project');
     if (parsed.kind === 'project') {
       expect(parsed.project).toEqual(sampleProject);
+      expect(parseProject(parsed.project).ok).toBe(true);
     }
   });
 
