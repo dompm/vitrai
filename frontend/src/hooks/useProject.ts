@@ -1088,6 +1088,42 @@ export function useProject() {
     }, skipHistory);
   }, [updateProject, isSymmetryEnabled]);
 
+  /** Atomically commit geometry updates across multiple pieces in a single undo/redo step. */
+  const updatePiecesGeometryBatch = useCallback((
+    updates: {
+      id: string;
+      polygon: [number, number][];
+      curvePoints: import('../types').CurvePoint[];
+      anchorTypes?: ('corner' | 'smooth')[];
+    }[],
+    skipHistory = false,
+  ) => {
+    if (updates.length === 0) return;
+    updateProject(prev => {
+      const byId = new Map(updates.map(u => [u.id, u]));
+      let pieces = prev.pieces.map(p => {
+        const u = byId.get(p.id);
+        if (!u) return p;
+        const validAnchorTypes = u.anchorTypes
+          ?? (p.anchorTypes?.length === u.polygon.length ? p.anchorTypes : undefined);
+        return {
+          ...p,
+          polygon: u.polygon,
+          curvePoints: u.curvePoints,
+          anchorTypes: validAnchorTypes,
+        };
+      });
+      for (const u of updates) {
+        const validAnchorTypes = u.anchorTypes
+          ?? (prev.pieces.find(p => p.id === u.id)?.anchorTypes?.length === u.polygon.length
+            ? prev.pieces.find(p => p.id === u.id)?.anchorTypes
+            : undefined);
+        pieces = syncSymmetricPieces(pieces, u.id, u.polygon, u.curvePoints, validAnchorTypes, prev.lampConfig, isSymmetryEnabled);
+      }
+      return { ...prev, pieces };
+    }, skipHistory);
+  }, [updateProject, isSymmetryEnabled]);
+
   const markPiecePending = useCallback((pieceId: string) => {
     setPendingPieceIds(s => new Set(s).add(pieceId));
   }, []);
@@ -1448,6 +1484,7 @@ export function useProject() {
     updatePiecePolygon,
     updatePieceCurves,
     updatePiecePolygonAndCurves,
+    updatePiecesGeometryBatch,
     updatePiecePrompt,
     addPiecePromptPoint,
     markPiecePending,

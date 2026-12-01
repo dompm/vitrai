@@ -23,11 +23,14 @@ import {
   smoothPieceGeometry,
   insetPolygon,
   pieceToSvgPath,
-  translateCurvesWithAnchor,
   computePolygonArea,
 } from './utils/geometry';
 import { computeImageSwatch } from './utils/swatch';
 import { packPiecesForPrint } from './utils/printPacking';
+import {
+  propagateSharedCurveEdits,
+  propagateSharedTopologyEdit,
+} from './utils/sharedEdges';
 import { proposeStainedGlassCellsFromUrl, type ProposedGlassCell } from './utils/autoSegment';
 import { importSvg } from './utils/svgRasterize';
 import type { SvgCanvasTarget, SvgImportMode } from './utils/svgImport';
@@ -535,6 +538,7 @@ export function App() {
     batchAddPieces,
     updatePieceCurves,
     updatePiecePolygonAndCurves,
+    updatePiecesGeometryBatch,
     addPiecePromptPoint,
     markPiecePending,
     unmarkPiecePending,
@@ -1326,10 +1330,44 @@ export function App() {
   }
 
   function handleUpdatePieceCurves(pieceId: string, curvePoints: CurvePoint[], anchorTypes?: ('corner' | 'smooth')[]) {
-    const piece = projectRef.current.pieces.find(candidate => candidate.id === pieceId);
+    const latest = projectRef.current;
+    const piece = latest.pieces.find(candidate => candidate.id === pieceId);
     if (!piece) return;
-    const constrained = constrainEditedPieceGeometry(pieceId, piece.polygon, curvePoints, anchorTypes);
+
+    const coupledUpdates = propagateSharedCurveEdits(latest.pieces, pieceId, curvePoints);
+    const updatedNeighborPolygons = coupledUpdates.length > 0
+      ? latest.pieces
+          .filter(p => p.id !== pieceId)
+          .map(p => {
+            const coupled = coupledUpdates.find(u => u.id === p.id);
+            return coupled
+              ? flattenCurves(coupled.polygon, coupled.curvePoints)
+              : flattenCurves(p.polygon, p.curvePoints);
+          })
+      : undefined;
+
+    const constrained = constrainEditedPieceGeometry(
+      pieceId,
+      piece.polygon,
+      curvePoints,
+      anchorTypes,
+      updatedNeighborPolygons,
+    );
     if (!constrained) return;
+
+    if (coupledUpdates.length > 0) {
+      updatePiecesGeometryBatch([
+        ...coupledUpdates,
+        {
+          id: pieceId,
+          polygon: constrained.clipped ? constrained.polygon : piece.polygon,
+          curvePoints: constrained.clipped ? constrained.curvePoints : curvePoints,
+          anchorTypes: constrained.clipped ? constrained.anchorTypes : anchorTypes,
+        },
+      ]);
+      return;
+    }
+
     if (!constrained.clipped) {
       updatePieceCurves(pieceId, curvePoints, false, anchorTypes);
       return;
@@ -1345,35 +1383,14 @@ export function App() {
     coupledMove?: { origin: [number, number]; target: [number, number] },
   ) {
     const latest = projectRef.current;
-    const coupledUpdates: { id: string; polygon: [number, number][]; curvePoints: CurvePoint[]; anchorTypes?: ('corner' | 'smooth')[] }[] = [];
-
-    if (coupledMove) {
-      const [ox, oy] = coupledMove.origin;
-      const [tx, ty] = coupledMove.target;
-      const delta: [number, number] = [tx - ox, ty - oy];
-      if (Math.hypot(delta[0], delta[1]) > 1e-3) {
-        for (const other of latest.pieces) {
-          if (other.id === pieceId) continue;
-          const vIdx = other.polygon.findIndex(([vx, vy]) => Math.hypot(vx - ox, vy - oy) <= 2.5);
-          if (vIdx >= 0) {
-            const nextPoly = [...other.polygon];
-            nextPoly[vIdx] = [tx, ty];
-            const nextCurves = translateCurvesWithAnchor(
-              other.curvePoints ?? [],
-              vIdx,
-              other.polygon.length,
-              delta,
-            );
-            coupledUpdates.push({
-              id: other.id,
-              polygon: nextPoly,
-              curvePoints: nextCurves,
-              anchorTypes: other.anchorTypes,
-            });
-          }
-        }
-      }
-    }
+    const coupledUpdates = propagateSharedTopologyEdit(
+      latest.pieces,
+      pieceId,
+      polygon,
+      curvePoints,
+      anchorTypes,
+      coupledMove,
+    );
 
     const updatedNeighborPolygons = latest.pieces
       .filter(p => p.id !== pieceId)
@@ -1393,9 +1410,19 @@ export function App() {
     );
     if (!constrained) return;
 
-    for (const u of coupledUpdates) {
-      updatePiecePolygonAndCurves(u.id, u.polygon, u.curvePoints, true, u.anchorTypes);
+    if (coupledUpdates.length > 0) {
+      updatePiecesGeometryBatch([
+        ...coupledUpdates,
+        {
+          id: pieceId,
+          polygon: constrained.polygon,
+          curvePoints: constrained.curvePoints,
+          anchorTypes: constrained.anchorTypes,
+        },
+      ]);
+      return;
     }
+
     updatePiecePolygonAndCurves(
       pieceId,
       constrained.polygon,
