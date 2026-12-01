@@ -69,7 +69,7 @@ export function MeasureLineOverlay({
       <Line
         points={[x1, y1, x2, y2]}
         stroke="transparent"
-        strokeWidth={20 / es}
+        strokeWidth={36 / es}
         onMouseEnter={() => onCursorChange('move')}
         onMouseLeave={() => onCursorChange('default')}
       />
@@ -81,7 +81,9 @@ export function MeasureLineOverlay({
       <Circle
         x={x1} y={y1} radius={7 / es}
         fill="#C48820" stroke="white" strokeWidth={1.5 / es}
+        hitStrokeWidth={30 / es}
         draggable
+        onTouchStart={e => { e.cancelBubble = true; }}
         onMouseEnter={() => onCursorChange('move')}
         onMouseLeave={() => onCursorChange('default')}
         onDragMove={e => {
@@ -98,7 +100,9 @@ export function MeasureLineOverlay({
       <Circle
         x={x2} y={y2} radius={7 / es}
         fill="#C48820" stroke="white" strokeWidth={1.5 / es}
+        hitStrokeWidth={30 / es}
         draggable
+        onTouchStart={e => { e.cancelBubble = true; }}
         onMouseEnter={() => onCursorChange('move')}
         onMouseLeave={() => onCursorChange('default')}
         onDragMove={e => {

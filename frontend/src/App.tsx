@@ -132,12 +132,19 @@ function SheetTab({
 
   useEffect(() => {
     if (!menuPos) return;
-    function close() { setMenuPos(null); setSubmenu(null); }
-    window.addEventListener('mousedown', close);
-    window.addEventListener('keydown', close);
+    function onPointerDown(e: PointerEvent) {
+      if (menuRef.current?.contains(e.target as Node)) return;
+      setMenuPos(null);
+      setSubmenu(null);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') { setMenuPos(null); setSubmenu(null); }
+    }
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('mousedown', close);
-      window.removeEventListener('keydown', close);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
     };
   }, [menuPos]);
 

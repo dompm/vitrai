@@ -129,7 +129,7 @@ const PieceOverlay = memo(function PieceOverlay({ piece, imageCache, geometry, g
   return (
     <Group name="pattern-piece" id={piece.id}
       onClick={handleClick} onTap={handleClick} opacity={opacity}
-      onPointerDown={handlePointerDown} onPointerMove={cancelLongPress} onPointerUp={cancelLongPress}
+      onPointerDown={handlePointerDown} onPointerMove={cancelLongPress} onPointerUp={cancelLongPress} onPointerCancel={cancelLongPress}
     >
       <Line points={flatPts} closed fill="rgba(0,0,0,0)" />
       <Group clipFunc={clipPolygon}>
@@ -1358,6 +1358,7 @@ export function ResultPanel({
   // Parametric: live curvePoints during a midpoint drag (polygon stays unchanged)
   const [activeDragCurvePoints, setActiveDragCurvePoints] = useState<CurvePoint[] | null>(null);
   const dragStartCurvePointsRef = useRef<CurvePoint[]>([]);
+  const touchBgTapRef = useRef<{ x: number; y: number } | null>(null);
 
   const [pencilController] = useState(() => new PencilController());
   const [isPencilDrawing, setIsPencilDrawing] = useState(false);
@@ -1702,6 +1703,7 @@ export function ResultPanel({
     if (activeTool === 'select' && isBackground(e)) {
       capturePointer(e);
       if (IS_TOUCH) {
+        touchBgTapRef.current = { x: ptr.x, y: ptr.y };
         vp.startPan(ptr);
       } else {
         const { x, y } = toImageCoords(ptr, vp.pan, vp.effectiveScale);
@@ -1771,7 +1773,7 @@ export function ResultPanel({
     vp.movePan(ptr);
   }
 
-  function handlePointerUp() {
+  function handlePointerUp(e?: KonvaEventObject<PointerEvent>) {
     if (penDragSessionRef.current !== null) {
       const wasClosing = penDragSessionRef.current.isClosing;
       penDragSessionRef.current = null;
@@ -1830,12 +1832,23 @@ export function ResultPanel({
       }
       return;
     }
+    if (touchBgTapRef.current) {
+      const start = touchBgTapRef.current;
+      touchBgTapRef.current = null;
+      const ptr = e?.target.getStage()?.getPointerPosition();
+      if (ptr && Math.hypot(ptr.x - start.x, ptr.y - start.y) < 6) {
+        onSelectPiece(null);
+        setSelectedVertexIdx(null);
+        setVertexContextMenu(null);
+      }
+    }
     vp.endPan();
   }
 
   // The browser cancelled the gesture (OS gesture, tab switch, capture lost):
   // abort in-progress drags without committing anything.
   function handlePointerCancel() {
+    touchBgTapRef.current = null;
     if (penDragSessionRef.current !== null) {
       const { index: cancelledIndex, isClosing, frozenOut } = penDragSessionRef.current;
       if (isClosing) {
@@ -2926,7 +2939,7 @@ export function ResultPanel({
                     const len = referencePolygon.length;
                     // Min screen-space edge length to show a handle (avoids clutter on dense polygons)
                     const MIN_HANDLE_PX = 14;
-                    const nodeSize = 6 / es;
+                    const nodeSize = (IS_TOUCH ? 9 : 6) / es;
 
                     return (
                       <Group>
@@ -2964,8 +2977,9 @@ export function ResultPanel({
                                 fill={isFocused ? CANVAS.amber : CANVAS.nodeFill}
                                 stroke={CANVAS.nodeBorder}
                                 strokeWidth={1.5 / es}
-                                hitStrokeWidth={10 / es}
+                                hitStrokeWidth={(IS_TOUCH ? 32 : 10) / es}
                                 draggable
+                                onTouchStart={(e) => { e.cancelBubble = true; }}
                                 onPointerDown={(e) => {
                                   e.cancelBubble = true;
                                   setSelectedVertexIdx(idx);
@@ -3038,6 +3052,7 @@ export function ResultPanel({
                                   if (stage) stage.container().style.cursor = 'default';
                                 }}
                                 onDblClick={() => toggleVertexAnchorType(selectedId, idx)}
+                                onDblTap={() => toggleVertexAnchorType(selectedId, idx)}
                               />
                             </Group>
                           );
@@ -3067,8 +3082,8 @@ export function ResultPanel({
                           }
 
                           const isTutorialCurve = tutorialStep === 'vector-curve-edge';
-                          const radius = (isTutorialCurve ? 7 : (isActive || isHovered ? 4.5 : 3)) / es;
-                          const opacity = isTutorialCurve || isActive || isHovered ? 1 : 0.42;
+                          const radius = (isTutorialCurve ? 7 : IS_TOUCH ? (isActive ? 7 : 5.5) : (isActive || isHovered ? 4.5 : 3)) / es;
+                          const opacity = isTutorialCurve || isActive || isHovered ? 1 : (IS_TOUCH ? 0.85 : 0.42);
 
                           return (
                             <Circle
@@ -3080,8 +3095,9 @@ export function ResultPanel({
                               stroke={CANVAS.paper}
                               strokeWidth={1.5 / es}
                               opacity={opacity}
-                              hitStrokeWidth={12 / es}
+                              hitStrokeWidth={(IS_TOUCH ? 34 : 12) / es}
                               draggable
+                              onTouchStart={(e) => { e.cancelBubble = true; }}
                               onPointerDown={(e) => {
                                 e.cancelBubble = true;
                                 setActiveCurveEdgeIdx(idx);
@@ -3134,6 +3150,18 @@ export function ResultPanel({
                                   selectedId, inserted.polygon, inserted.curves, anchorTypes,
                                 );
                               }}
+                              onDblTap={() => {
+                                const inserted = insertAnchorOnEdge(
+                                  piece.polygon, piece.curvePoints ?? [], idx,
+                                );
+                                const anchorTypes = piece.anchorTypes?.length === piece.polygon.length
+                                  ? [...piece.anchorTypes]
+                                  : piece.polygon.map(() => 'corner' as const);
+                                anchorTypes.splice(inserted.insertedAt, 0, inserted.curved ? 'smooth' : 'corner');
+                                onUpdatePiecePolygonAndCurves(
+                                  selectedId, inserted.polygon, inserted.curves, anchorTypes,
+                                );
+                              }}
                             />
                           );
                         })}
@@ -3167,11 +3195,13 @@ export function ResultPanel({
                               <Circle
                                 x={handle[0]}
                                 y={handle[1]}
-                                radius={4 / es}
+                                radius={(IS_TOUCH ? 6 : 4) / es}
                                 fill={CANVAS.paper}
                                 stroke={CANVAS.amber}
                                 strokeWidth={1.5 / es}
+                                hitStrokeWidth={(IS_TOUCH ? 34 : 12) / es}
                                 draggable
+                                onTouchStart={(e) => { e.cancelBubble = true; }}
                                 onPointerDown={(e) => {
                                   e.cancelBubble = true;
                                   setActiveCurveEdgeIdx(edgeIdx);
@@ -3187,6 +3217,16 @@ export function ResultPanel({
                                   }
                                 }}
                                 onDblClick={() => {
+                                  const retracted = retractPieceHandle(
+                                    referencePolygon,
+                                    piece.curvePoints ?? [],
+                                    piece.anchorTypes,
+                                    edgeIdx,
+                                    side,
+                                  );
+                                  onUpdatePieceCurves(selectedId, retracted.curvePoints, retracted.anchorTypes);
+                                }}
+                                onDblTap={() => {
                                   const retracted = retractPieceHandle(
                                     referencePolygon,
                                     piece.curvePoints ?? [],

@@ -313,6 +313,7 @@ const PieceOutline = memo(function PieceOutline({
       onPointerDown={handleOnly ? undefined : handlePointerDown}
       onPointerMove={handleOnly ? undefined : cancelLongPress}
       onPointerUp={handleOnly ? undefined : cancelLongPress}
+      onPointerCancel={handleOnly ? undefined : cancelLongPress}
       onDragStart={handleDragStart}
       onDragMove={handleDragMove}
       onDragEnd={handleDragEnd}
@@ -397,6 +398,8 @@ const PieceOutline = memo(function PieceOutline({
             fill={CANVAS.selectionHandle}
             stroke={CANVAS.selectionHandleBorder}
             strokeWidth={HANDLE_BORDER / es}
+            hitStrokeWidth={36 / es}
+            onTouchStart={e => { e.cancelBubble = true; }}
             onPointerDown={handleRotateDown}
           />
         </>
@@ -1031,6 +1034,7 @@ export function SheetPanel({
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerCancel}
           onClick={handleStageClick}
+          onTap={handleStageClick}
         >
           <Layer listening={false}>
             <ViewportGroup store={vp.store}>
