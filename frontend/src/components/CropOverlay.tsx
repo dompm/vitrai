@@ -12,12 +12,13 @@ interface Props {
   scale?: Scale | null;
 }
 
+const IS_TOUCH = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 const DIM = 'rgba(0,0,0,0.42)';
 const STROKE = '#C48820';
-const EDGE_HIT = 28;   // edge hit zone in display px
-const ARM = 22;        // corner L-handle arm length in display px
-const ARM_W = 4;       // corner arm thickness in display px
-const CORNER_HIT = 20; // hit padding around each arm of the L in display px
+const EDGE_HIT = IS_TOUCH ? 44 : 28;   // edge hit zone in display px
+const ARM = 22;                        // corner L-handle arm length in display px
+const ARM_W = 4;                       // corner arm thickness in display px
+const CORNER_HIT = IS_TOUCH ? 36 : 20; // hit padding around each arm of the L in display px
 
 interface CornerHandleProps {
   x: number;

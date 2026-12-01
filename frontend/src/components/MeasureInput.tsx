@@ -30,7 +30,11 @@ export function MeasureInput({ screenX, screenY, pixelLength, initialValue, init
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>();
 
-  useEffect(() => { inputRef.current?.select(); }, []);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && !window.matchMedia('(pointer: coarse)').matches) {
+      inputRef.current?.select();
+    }
+  }, []);
   useEffect(() => () => clearTimeout(debounceRef.current), []);
 
   const tryConfirm = useCallback((v: string, u: ScaleUnit) => {
@@ -58,6 +62,7 @@ export function MeasureInput({ screenX, screenY, pixelLength, initialValue, init
 
   return (
     <div
+      className="measure-input-anchor"
       style={{
         position: 'absolute',
         left: Math.round(screenX),
@@ -67,21 +72,41 @@ export function MeasureInput({ screenX, screenY, pixelLength, initialValue, init
         pointerEvents: 'none',
       }}
     >
-      <div style={{ pointerEvents: 'auto', background: 'var(--paper)', border: '1px solid var(--hairline-2)', borderRadius: 8, padding: '4px 10px 8px 10px', boxShadow: '0 4px 16px rgba(40,30,15,0.18)', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 160 }}>
+      <div className="measure-input-card" style={{ pointerEvents: 'auto', background: 'var(--paper)', border: '1px solid var(--hairline-2)', borderRadius: 8, padding: '6px 10px 8px 10px', boxShadow: '0 4px 16px rgba(40,30,15,0.18)', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 170 }}>
 
-        <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 600, textAlign: 'center' }}>
-          {Math.round(pixelLength)} px =
-        </span>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <span style={{ fontSize: 11, color: 'var(--text-dim)', fontWeight: 600 }}>
+            {Math.round(pixelLength)} px =
+          </span>
+          <button
+            type="button"
+            onClick={onCancel}
+            aria-label={t('cancel', 'Cancel')}
+            style={{
+              background: 'none',
+              border: 'none',
+              color: 'var(--text-dim)',
+              fontSize: 16,
+              lineHeight: 1,
+              cursor: 'pointer',
+              padding: '2px 4px',
+            }}
+          >
+            ×
+          </button>
+        </div>
       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
         <input
           ref={inputRef}
           type="number"
+          inputMode="decimal"
           min="0.01"
           step="any"
           placeholder={t('lengthPlaceholder')}
           value={value}
           onChange={handleValueChange}
           onKeyDown={handleKeyDown}
+          className="measure-input-field"
           style={{
             flex: 1,
             padding: '3px 6px',
@@ -98,6 +123,7 @@ export function MeasureInput({ screenX, screenY, pixelLength, initialValue, init
         <select
           value={unit}
           onChange={handleUnitChange}
+          className="measure-input-select"
           style={{
             padding: '3px 4px',
             border: '1px solid var(--hairline-2)',
