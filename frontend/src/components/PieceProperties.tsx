@@ -80,6 +80,7 @@ export function PieceProperties({
 
   return (
     <div
+      className="piece-properties-bar"
       onPointerDown={e => e.stopPropagation()}
       onClick={e => e.stopPropagation()}
       onWheel={e => e.stopPropagation()}
