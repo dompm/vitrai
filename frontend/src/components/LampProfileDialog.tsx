@@ -250,7 +250,7 @@ export function LampProfileDialog({ project, initialConfig, isFirstTime, onCance
           />
         </div>
 
-        <div style={{ display: 'flex', gap: 12, margin: '12px 0' }}>
+        <div className="lamp-profile-editor-row" style={{ display: 'flex', gap: 12, margin: '12px 0' }}>
           <ProfileEditor
             profilePoints={profilePoints}
             selectedIdx={selectedIdx}
@@ -455,10 +455,12 @@ function ProfileEditor({
       setActiveGuides({});
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
     }
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 
   const polylinePts = profilePoints.map(p => `${toSx(p.r)},${toSy(p.y)}`).join(' ');
@@ -476,6 +478,7 @@ function ProfileEditor({
     <>
       <svg
         data-tutorial-target="lamp-profile-editor"
+        className="lamp-profile-svg"
         ref={svgRef}
         width={W}
         height={H}
@@ -574,17 +577,18 @@ function ProfileEditor({
           const cy = toSy(p.y);
           const isSel = i === selectedIdx;
           return (
-            <circle
-              key={i}
-              cx={cx}
-              cy={cy}
-              r={isSel ? 7 : 5}
-              fill={isSel ? 'var(--amber)' : '#ffffff'}
-              stroke="var(--amber-ink)"
-              strokeWidth={isSel ? 2 : 1.4}
-              style={{ cursor: 'grab' }}
-              onPointerDown={e => startDrag(i, e)}
-            />
+            <g key={i} style={{ cursor: 'grab' }} onPointerDown={e => startDrag(i, e)}>
+              {/* 44px touch hit target */}
+              <circle cx={cx} cy={cy} r={22} fill="transparent" />
+              <circle
+                cx={cx}
+                cy={cy}
+                r={isSel ? 7 : 5}
+                fill={isSel ? 'var(--amber)' : '#ffffff'}
+                stroke="var(--amber-ink)"
+                strokeWidth={isSel ? 2 : 1.4}
+              />
+            </g>
           );
         })}
       </svg>
