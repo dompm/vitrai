@@ -27,6 +27,7 @@ import {
   computePolygonArea,
 } from './utils/geometry';
 import { computeImageSwatch } from './utils/swatch';
+import { packPiecesForPrint } from './utils/printPacking';
 import { proposeStainedGlassCellsFromUrl, type ProposedGlassCell } from './utils/autoSegment';
 import { importSvg } from './utils/svgRasterize';
 import type { SvgCanvasTarget, SvgImportMode } from './utils/svgImport';
@@ -1727,9 +1728,12 @@ export function App() {
     const sheetIndexMap = new Map<string, number>();
     project.sheets.forEach((s, idx) => sheetIndexMap.set(s.id, idx + 1));
 
+    const packInputs: { index: number; outlinePx: [number, number][] }[] = [];
+
     const serializedPieces = pieces.map((rawPiece, idx) => {
       const fairPiece = workingPieces[idx];
       const fairDense = flattenCurves(fairPiece.polygon, fairPiece.curvePoints, 0.25);
+      packInputs.push({ index: idx, outlinePx: fairDense });
       const labelPt = computeLabelPoint(fairDense);
       let bMinX = Infinity, bMinY = Infinity, bMaxX = -Infinity, bMaxY = -Infinity;
       for (const [px, py] of fairDense) {
@@ -1748,6 +1752,10 @@ export function App() {
         sheetNum,
         cx: Number(labelPt.x.toFixed(2)),
         cy: Number(labelPt.y.toFixed(2)),
+        bMinX: Number(bMinX.toFixed(2)),
+        bMinY: Number(bMinY.toFixed(2)),
+        bMaxX: Number(bMaxX.toFixed(2)),
+        bMaxY: Number(bMaxY.toFixed(2)),
         minSpan: Number(minSpan.toFixed(1)),
         grainAngleDeg,
         fair: {
@@ -1764,6 +1772,9 @@ export function App() {
         },
       };
     });
+
+    const packedLetter = packPiecesForPrint(packInputs, 215.9, 279.4, pxPerMm);
+    const packedA4 = packPiecesForPrint(packInputs, 210, 297, pxPerMm);
 
     const printWin = window.open('', '_blank');
     if (!printWin) return;
@@ -1784,6 +1795,10 @@ export function App() {
       solderInsetMm,
       sheetCount: project.sheets.length,
       pieces: serializedPieces,
+      packed: {
+        letter: packedLetter,
+        a4: packedA4,
+      },
     });
 
     printWin.document.write(`<!DOCTYPE html>
@@ -1946,10 +1961,16 @@ export function App() {
           <span class="ctrl-label">Paper</span>
           <select id="sel-paper">
             <option value="single" selected>Single Sheet (1:1 Full Size)</option>
+            <option value="letter-pieces">Letter — No-Split Pieces (8.5 × 11 in)</option>
+            <option value="a4-pieces">A4 — No-Split Pieces (210 × 297 mm)</option>
             <option value="letter">Letter Tiles (8.5 × 11 in)</option>
             <option value="a4">A4 Tiles (210 × 297 mm)</option>
           </select>
         </div>
+        <label class="chk" id="wrap-overview" style="display:none" title="Prepend a scaled-down 1-page assembly key showing all piece numbers in place">
+          <input type="checkbox" id="chk-overview" checked />
+          Assembly overview page
+        </label>
         <label class="chk" title="Fit smooth cubic Bézier curves to faceted contours and lock shared solder seams">
           <input type="checkbox" id="chk-smooth" checked />
           Smooth contours
@@ -2078,10 +2099,236 @@ export function App() {
           \`<text x="\${(barX + barLenPx + 3.5 * pxPerMm).toFixed(2)}" y="\${(barY + 0.9 * pxPerMm).toFixed(2)}" class="scale-txt">\${barLabel} · \${allowanceLabel}</text>\` +
           \`</g>\`;
 
+        function buildSymmetricTiledPages(opts) {
+          const marginMm = 10;
+          const marginPx = marginMm * pxPerMm;
+          const pageWPx = opts.pageWMm * pxPerMm;
+          const pageHPx = opts.pageHMm * pxPerMm;
+          const stepXPx = pageWPx - 2 * marginPx;
+          const stepYPx = pageHPx - 2 * marginPx;
+          const cols = Math.max(1, Math.ceil(opts.contentW / stepXPx));
+          const rows = Math.max(1, Math.ceil(opts.contentH / stepYPx));
+          const totalPages = rows * cols;
+          const crossSize = 3.2 * pxPerMm;
+          const out = [];
+
+          for (let row = 0; row < rows; row++) {
+            for (let col = 0; col < cols; col++) {
+              const tileMinX = opts.contentMinX + col * stepXPx - marginPx;
+              const tileMinY = opts.contentMinY + row * stepYPx - marginPx;
+              const pageNum = row * cols + col + 1;
+              const leftX = tileMinX + marginPx;
+              const rightX = tileMinX + pageWPx - marginPx;
+              const topY = tileMinY + marginPx;
+              const bottomY = tileMinY + pageHPx - marginPx;
+
+              let ann = '';
+              const hasLeft = col > 0;
+              const hasRight = col < cols - 1;
+              const hasTop = row > 0;
+              const hasBottom = row < rows - 1;
+
+              // Dashed trim/alignment lines on every joining edge (10 mm inside paper edge)
+              if (hasLeft) ann += \`<line x1="\${leftX}" y1="\${tileMinY}" x2="\${leftX}" y2="\${tileMinY + pageHPx}" class="tile-cut" />\`;
+              if (hasRight) ann += \`<line x1="\${rightX}" y1="\${tileMinY}" x2="\${rightX}" y2="\${tileMinY + pageHPx}" class="tile-cut" />\`;
+              if (hasTop) ann += \`<line x1="\${tileMinX}" y1="\${topY}" x2="\${tileMinX + pageWPx}" y2="\${topY}" class="tile-cut" />\`;
+              if (hasBottom) ann += \`<line x1="\${tileMinX}" y1="\${bottomY}" x2="\${tileMinX + pageWPx}" y2="\${bottomY}" class="tile-cut" />\`;
+
+              // Alignment crosshairs at every joining corner (and ends of 1D strips)
+              const crossXs = [];
+              if (hasLeft) crossXs.push(leftX);
+              if (hasRight) crossXs.push(rightX);
+              const crossYs = [];
+              if (hasTop) crossYs.push(topY);
+              if (hasBottom) crossYs.push(bottomY);
+              if (crossXs.length > 0 && crossYs.length === 0) {
+                crossYs.push(topY, bottomY);
+              } else if (crossYs.length > 0 && crossXs.length === 0) {
+                crossXs.push(leftX, rightX);
+              }
+              for (const cx of crossXs) {
+                for (const cy of crossYs) {
+                  ann +=
+                    \`<line x1="\${cx - crossSize}" y1="\${cy}" x2="\${cx + crossSize}" y2="\${cy}" class="tile-mark" />\` +
+                    \`<line x1="\${cx}" y1="\${cy - crossSize}" x2="\${cx}" y2="\${cy + crossSize}" class="tile-mark" />\`;
+                }
+              }
+
+              const lx = tileMinX + pageWPx - marginPx - 1.5 * pxPerMm;
+              const ly = tileMinY + pageHPx - marginPx * 0.35;
+              const labelPrefix = opts.labelPrefix ? opts.labelPrefix + ' ' : 'Page ';
+              ann += \`<text x="\${lx}" y="\${ly}" class="tile-pg" text-anchor="end">\${labelPrefix}\${pageNum}/\${totalPages} (R\${row + 1}·C\${col + 1})</text>\`;
+
+              out.push(
+                \`<svg width="\${opts.pageWMm}mm" height="\${opts.pageHMm}mm" viewBox="\${tileMinX} \${tileMinY} \${pageWPx} \${pageHPx}" xmlns="http://www.w3.org/2000/svg">\` +
+                \`<style>\${commonStyles}</style>\${opts.bodySvg}\${ann}</svg>\`
+              );
+            }
+          }
+          return out;
+        }
+
         const pages = [];
         const pageStyleEl = document.getElementById('dynamic-page-style');
+        const isNoSplit = paper === 'letter-pieces' || paper === 'a4-pieces';
+        const overviewWrap = document.getElementById('wrap-overview');
+        if (overviewWrap) overviewWrap.style.display = isNoSplit ? 'inline-flex' : 'none';
+        const includeOverview = document.getElementById('chk-overview').checked;
 
-        if (paper === 'single') {
+        if (isNoSplit) {
+          const isLetter = paper === 'letter-pieces';
+          const pageWMm = isLetter ? 215.9 : 210;
+          const pageHMm = isLetter ? 279.4 : 297;
+          const mmPerPx = 1 / pxPerMm;
+          const pack = isLetter ? DATA.packed.letter : DATA.packed.a4;
+
+          pageStyleEl.textContent = \`@media print { @page { margin: 0; size: \${pageWMm}mm \${pageHMm}mm; } }\`;
+
+          // Optional 1-page scaled-down Assembly Overview
+          if (includeOverview) {
+            const ovMargin = 14;
+            const ovHeaderH = 14;
+            const availW = pageWMm - ovMargin * 2;
+            const availH = pageHMm - ovMargin * 2 - ovHeaderH;
+            const ovScale = Math.min(availW / Math.max(DATA.printWidth, 1), availH / Math.max(DATA.printHeight, 1));
+            const drawW = DATA.printWidth * ovScale;
+            const drawH = DATA.printHeight * ovScale;
+            const offX = ovMargin + (availW - drawW) / 2;
+            const offY = ovMargin + ovHeaderH + (availH - drawH) / 2;
+            const ovTitle = DATA.projectName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const ovSub = DATA.pieces.length + ' pieces · ' + (wMm / 10).toFixed(1) + ' × ' + (hMm / 10).toFixed(1) + ' cm · Assembly Overview (not to scale)';
+            pages.push(
+              \`<svg width="\${pageWMm}mm" height="\${pageHMm}mm" viewBox="0 0 \${pageWMm} \${pageHMm}" xmlns="http://www.w3.org/2000/svg">\` +
+              \`<style>\${commonStyles}</style>\` +
+              \`<text x="\${ovMargin}" y="\${ovMargin + 4}" font-family="Georgia, serif" font-size="5" font-weight="600" fill="#1e1b18">\${ovTitle}</text>\` +
+              \`<text x="\${ovMargin}" y="\${ovMargin + 9.5}" font-family="-apple-system, sans-serif" font-size="3.1" fill="#655e55">\${ovSub}</text>\` +
+              \`<line x1="\${ovMargin}" y1="\${ovMargin + 12}" x2="\${pageWMm - ovMargin}" y2="\${ovMargin + 12}" stroke="#ddd5c7" stroke-width="0.3" />\` +
+              \`<g transform="translate(\${offX.toFixed(3)}, \${offY.toFixed(3)}) scale(\${ovScale.toFixed(6)}) translate(\${(-DATA.minX).toFixed(3)}, \${(-DATA.minY).toFixed(3)})">\` +
+              \`\${imageTag}\${centerlinesSvg}\${piecesSvg}</g></svg>\`
+            );
+          }
+
+          // Group packed placements by page
+          const byPage = Array.from({ length: pack.pageCount }, () => []);
+          for (const pl of pack.placements) {
+            byPage[pl.pageIndex].push(pl);
+          }
+
+          const totalTemplatePages = pack.pageCount;
+          for (let pi = 0; pi < pack.pageCount; pi++) {
+            const items = byPage[pi];
+            const packedGroups = items.map(pl => {
+              const p = DATA.pieces[pl.pieceIndex];
+              const geom = useSmooth ? p.fair : p.raw;
+              const dCut = allowance === 'foil'
+                ? geom.dFoil
+                : allowance === 'came'
+                  ? geom.dCame
+                  : allowance === 'solder'
+                    ? geom.dSolder
+                    : geom.d0;
+
+              const deg = (pl.rotationRad * 180) / Math.PI;
+              const tx = pl.xMm - pl.minXMm;
+              const ty = pl.yMm - pl.minYMm;
+
+              // Centerline + cut path in piece pixel coords, mapped to exact 1:1 mm
+              const centerTag = (showCenterlines && allowance !== 'zero')
+                ? \`<path d="\${geom.d0}" class="center-path" />\`
+                : '';
+
+              // Label position in page mm coordinates (stays upright!)
+              const cos = Math.cos(pl.rotationRad);
+              const sin = Math.sin(pl.rotationRad);
+              const lxMm = p.cx * mmPerPx;
+              const lyMm = p.cy * mmPerPx;
+              const labelPageX = lxMm * cos - lyMm * sin + tx;
+              const labelPageY = lxMm * sin + lyMm * cos + ty;
+
+              const minDimMm = Math.min(pl.widthMm, pl.heightMm);
+              const numFontMm = Math.max(3.2, Math.min(5.8, minDimMm * 0.28));
+              const labelYmm = showGrain ? labelPageY - numFontMm * 0.22 : labelPageY;
+
+              let grainTag = '';
+              if (showGrain && p.minSpan * mmPerPx > numFontMm * 1.4) {
+                const halfLen = Math.min(numFontMm * 0.72, (p.minSpan * mmPerPx) * 0.22);
+                const head = halfLen * 0.34;
+                const gy = labelPageY + numFontMm * 0.62;
+                const totalGrainDeg = p.grainAngleDeg + deg;
+                grainTag =
+                  \`<g transform="translate(\${labelPageX.toFixed(2)},\${gy.toFixed(2)}) rotate(\${totalGrainDeg.toFixed(1)})">\` +
+                  \`<line x1="\${(-halfLen).toFixed(2)}" y1="0" x2="\${halfLen.toFixed(2)}" y2="0" stroke="#7a5219" stroke-width="0.32" stroke-linecap="round" />\` +
+                  \`<polyline points="\${(halfLen - head).toFixed(2)},\${(-head * 0.65).toFixed(2)} \${halfLen.toFixed(2)},0 \${(halfLen - head).toFixed(2)},\${(head * 0.65).toFixed(2)}" stroke="#7a5219" stroke-width="0.32" stroke-linecap="round" fill="none" />\` +
+                  \`<polyline points="\${(-halfLen + head).toFixed(2)},\${(-head * 0.65).toFixed(2)} \${(-halfLen).toFixed(2)},0 \${(-halfLen + head).toFixed(2)},\${(head * 0.65).toFixed(2)}" stroke="#7a5219" stroke-width="0.32" stroke-linecap="round" fill="none" />\` +
+                  \`</g>\`;
+              }
+
+              return (
+                \`<g transform="translate(\${tx.toFixed(3)}, \${ty.toFixed(3)}) rotate(\${deg.toFixed(4)}) scale(\${mmPerPx.toFixed(6)})">\` +
+                centerTag +
+                \`<path d="\${dCut}" class="cut-path" />\` +
+                \`</g>\` +
+                grainTag +
+                \`<text x="\${labelPageX.toFixed(2)}" y="\${labelYmm.toFixed(2)}" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="\${numFontMm.toFixed(2)}" font-weight="700" fill="none" stroke="#ffffff" stroke-width="\${(numFontMm * 0.24).toFixed(2)}" stroke-linejoin="round" text-anchor="middle" dominant-baseline="central">\${p.num}</text>\` +
+                \`<text x="\${labelPageX.toFixed(2)}" y="\${labelYmm.toFixed(2)}" font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="\${numFontMm.toFixed(2)}" font-weight="700" fill="#181512" text-anchor="middle" dominant-baseline="central">\${p.num}</text>\`
+              );
+            }).join('');
+
+            // 1:1 Scale check bar on first cut-template page
+            let mmScaleBar = '';
+            if (pi === 0) {
+              const bx = 10;
+              const by = pageHMm - 7;
+              const th = 2.0;
+              mmScaleBar =
+                \`<g>\` +
+                \`<line x1="\${bx}" y1="\${by}" x2="\${bx + barLenMm}" y2="\${by}" stroke="#181512" stroke-width="0.38" />\` +
+                \`<line x1="\${bx}" y1="\${by - th}" x2="\${bx}" y2="\${by + th}" stroke="#181512" stroke-width="0.38" />\` +
+                \`<line x1="\${bx + barLenMm / 2}" y1="\${by - th * 0.7}" x2="\${bx + barLenMm / 2}" y2="\${by + th * 0.7}" stroke="#181512" stroke-width="0.38" />\` +
+                \`<line x1="\${bx + barLenMm}" y1="\${by - th}" x2="\${bx + barLenMm}" y2="\${by + th}" stroke="#181512" stroke-width="0.38" />\` +
+                \`<text x="\${bx + barLenMm + 3}" y="\${by + 0.9}" font-family="-apple-system, sans-serif" font-size="2.7" font-weight="600" fill="#3d3730">\${barLabel}</text>\` +
+                \`</g>\`;
+            }
+
+            const footerSvg = \`<text x="\${pageWMm - 10}" y="\${pageHMm - 6}" font-family="-apple-system, sans-serif" font-size="2.8" fill="#655e55" text-anchor="end">Cut Templates \${pi + 1}/\${totalTemplatePages} · \${allowanceLabel}</text>\`;
+
+            pages.push(
+              \`<svg width="\${pageWMm}mm" height="\${pageHMm}mm" viewBox="0 0 \${pageWMm} \${pageHMm}" xmlns="http://www.w3.org/2000/svg">\` +
+              \`<style>\${commonStyles}</style>\${packedGroups}\${mmScaleBar}\${footerSvg}</svg>\`
+            );
+          }
+
+          // Fallback: tile any oversized piece individually so nothing is dropped
+          if (pack.oversizedIndices.length > 0) {
+            for (const oIdx of pack.oversizedIndices) {
+              const p = DATA.pieces[oIdx];
+              const geom = useSmooth ? p.fair : p.raw;
+              const dCut = allowance === 'foil' ? geom.dFoil : allowance === 'came' ? geom.dCame : allowance === 'solder' ? geom.dSolder : geom.d0;
+              const singlePieceSvg =
+                ((showCenterlines && allowance !== 'zero') ? \`<path d="\${geom.d0}" class="center-path" />\` : '') +
+                \`<path d="\${dCut}" class="cut-path" />\` +
+                \`<text x="\${p.cx}" y="\${p.cy}" class="num-halo">\${p.num}</text>\` +
+                \`<text x="\${p.cx}" y="\${p.cy}" class="num-txt">\${p.num}</text>\`;
+
+              pages.push(...buildSymmetricTiledPages({
+                pageWMm,
+                pageHMm,
+                contentMinX: p.bMinX,
+                contentMinY: p.bMinY,
+                contentW: p.bMaxX - p.bMinX,
+                contentH: p.bMaxY - p.bMinY,
+                bodySvg: singlePieceSvg,
+                labelPrefix: 'Piece #' + p.num + ' (oversized)',
+              }));
+            }
+          }
+
+          const oversizedNote = pack.oversizedIndices.length > 0
+            ? ' · Oversized (tiled): ' + pack.oversizedIndices.map(i => '#' + (i + 1)).join(', ')
+            : '';
+          document.getElementById('summary-meta').textContent =
+            DATA.pieces.length + ' pieces · ' + pages.length + ' pages (no-split) · ' + allowanceLabel + oversizedNote;
+        } else if (paper === 'single') {
           const pwPhysical = (DATA.printWidth / DATA.pxPerUnit).toFixed(3);
           const phPhysical = (DATA.printHeight / DATA.pxPerUnit).toFixed(3);
           pageStyleEl.textContent = '@media print { @page { margin: 0; } }';
@@ -2092,57 +2339,24 @@ export function App() {
         } else {
           const pageWMm = paper === 'letter' ? 215.9 : 210;
           const pageHMm = paper === 'letter' ? 279.4 : 297;
-          const overlapMm = 10;
-          const pageWPx = pageWMm * pxPerMm;
-          const pageHPx = pageHMm * pxPerMm;
-          const overlapPx = overlapMm * pxPerMm;
-          const stepXPx = pageWPx - overlapPx;
-          const stepYPx = pageHPx - overlapPx;
-          const cols = Math.max(1, Math.ceil(DATA.printWidth / stepXPx));
-          const rows = Math.max(1, Math.ceil(DATA.printHeight / stepYPx));
-          const totalPages = rows * cols;
-          const crossSize = overlapPx * 0.22;
-
           pageStyleEl.textContent = \`@media print { @page { margin: 0; size: \${pageWMm}mm \${pageHMm}mm; } }\`;
-
-          for (let row = 0; row < rows; row++) {
-            for (let col = 0; col < cols; col++) {
-              const tileMinX = DATA.minX + col * stepXPx;
-              const tileMinY = DATA.minY + row * stepYPx;
-              const pageNum = row * cols + col + 1;
-              let annotations = '';
-              if (col < cols - 1) {
-                const cx = tileMinX + stepXPx;
-                annotations += \`<line x1="\${cx}" y1="\${tileMinY}" x2="\${cx}" y2="\${tileMinY + pageHPx}" class="tile-cut" />\`;
-              }
-              if (row < rows - 1) {
-                const cy = tileMinY + stepYPx;
-                annotations += \`<line x1="\${tileMinX}" y1="\${cy}" x2="\${tileMinX + pageWPx}" y2="\${cy}" class="tile-cut" />\`;
-              }
-              if (col < cols - 1 && row < rows - 1) {
-                const cx = tileMinX + stepXPx;
-                const cy = tileMinY + stepYPx;
-                annotations +=
-                  \`<line x1="\${cx - crossSize}" y1="\${cy}" x2="\${cx + crossSize}" y2="\${cy}" class="tile-mark" />\` +
-                  \`<line x1="\${cx}" y1="\${cy - crossSize}" x2="\${cx}" y2="\${cy + crossSize}" class="tile-mark" />\`;
-              }
-              const lx = tileMinX + pageWPx - 5 * pxPerMm;
-              const ly = tileMinY + pageHPx - 5 * pxPerMm;
-              annotations += \`<text x="\${lx}" y="\${ly}" class="tile-pg" text-anchor="end">Page \${pageNum}/\${totalPages} (R\${row + 1}·C\${col + 1})</text>\`;
-
-              pages.push(
-                \`<svg width="\${pageWMm}mm" height="\${pageHMm}mm" viewBox="\${tileMinX} \${tileMinY} \${pageWPx} \${pageHPx}" xmlns="http://www.w3.org/2000/svg">\` +
-                \`<style>\${commonStyles}</style>\${imageTag}\${centerlinesSvg}\${piecesSvg}\${scaleBarSvg}\${annotations}</svg>\`
-              );
-            }
-          }
+          pages.push(...buildSymmetricTiledPages({
+            pageWMm,
+            pageHMm,
+            contentMinX: DATA.minX,
+            contentMinY: DATA.minY,
+            contentW: DATA.printWidth,
+            contentH: DATA.printHeight,
+            bodySvg: imageTag + centerlinesSvg + piecesSvg + scaleBarSvg,
+            labelPrefix: 'Page',
+          }));
         }
 
         const pageClass = paper === 'single' ? 'page single-sheet' : 'page';
         document.getElementById('pages-root').innerHTML = pages.map(svg => \`<div class="\${pageClass}">\${svg}</div>\`).join('\\n');
       }
 
-      ['sel-allowance', 'sel-paper', 'chk-smooth', 'chk-centerlines', 'chk-grain', 'chk-photo'].forEach(id => {
+      ['sel-allowance', 'sel-paper', 'chk-overview', 'chk-smooth', 'chk-centerlines', 'chk-grain', 'chk-photo'].forEach(id => {
         document.getElementById(id).addEventListener('change', renderPages);
       });
       document.getElementById('btn-trigger-print').addEventListener('click', () => window.print());
