@@ -481,12 +481,46 @@ export function Lamp3DPreview({ project, pieceTransformPreviewStore: providedPre
     (renderer as unknown as { _render?: () => void })._render?.();
   }, [yaw, pitch, zoom, config]);
 
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchStartRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
   function onPointerDown(e: React.PointerEvent) {
     (e.target as Element).setPointerCapture?.(e.pointerId);
-    dragRef.current = { x: e.clientX, y: e.clientY, yaw: yawRef.current, pitch: pitchRef.current };
-    if (rendererRef.current) rendererRef.current.domElement.style.cursor = 'grabbing';
+    const pts = activePointersRef.current;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pts.size === 2) {
+      const [a, b] = Array.from(pts.values());
+      dragRef.current = null;
+      pinchStartRef.current = {
+        dist: Math.max(1, Math.hypot(b.x - a.x, b.y - a.y)),
+        zoom: zoomRef.current,
+      };
+      return;
+    }
+
+    if (pts.size === 1) {
+      pinchStartRef.current = null;
+      dragRef.current = { x: e.clientX, y: e.clientY, yaw: yawRef.current, pitch: pitchRef.current };
+      if (rendererRef.current) rendererRef.current.domElement.style.cursor = 'grabbing';
+    }
   }
   function onPointerMove(e: React.PointerEvent) {
+    const pts = activePointersRef.current;
+    if (pts.has(e.pointerId)) {
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (pts.size === 2 && pinchStartRef.current) {
+      const [a, b] = Array.from(pts.values());
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const nextZoom = Math.max(0.1, Math.min(10.0, pinchStartRef.current.zoom * (dist / pinchStartRef.current.dist)));
+      setZoom(nextZoom);
+      return;
+    }
+
     const drag = dragRef.current;
     if (!drag) return;
     const dx = e.clientX - drag.x;
@@ -494,9 +528,19 @@ export function Lamp3DPreview({ project, pieceTransformPreviewStore: providedPre
     setYaw(drag.yaw + dx * 0.01);
     setPitch(Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, drag.pitch + dy * 0.01)));
   }
-  function onPointerUp() {
-    dragRef.current = null;
-    if (rendererRef.current) rendererRef.current.domElement.style.cursor = 'grab';
+  function onPointerUp(e: React.PointerEvent) {
+    const pts = activePointersRef.current;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) {
+      pinchStartRef.current = null;
+    }
+    if (pts.size === 1) {
+      const [remaining] = Array.from(pts.values());
+      dragRef.current = { x: remaining.x, y: remaining.y, yaw: yawRef.current, pitch: pitchRef.current };
+    } else {
+      dragRef.current = null;
+      if (rendererRef.current) rendererRef.current.domElement.style.cursor = 'grab';
+    }
   }
 
   useEffect(() => {

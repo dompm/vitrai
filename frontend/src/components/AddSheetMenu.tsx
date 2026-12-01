@@ -28,9 +28,10 @@ export function AddSheetMenu({
     const clampToViewport = () => {
       const rect = el.getBoundingClientRect();
       const pad = 12;
+      const bottomPad = window.innerWidth <= 768 ? 72 : pad;
       const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
       const nextLeft = Math.min(Math.max(pad, anchor.left), maxLeft);
-      const maxTop = Math.max(pad, window.innerHeight - rect.height - pad);
+      const maxTop = Math.max(pad, window.innerHeight - rect.height - bottomPad);
       const nextTop = Math.min(Math.max(pad, anchor.top), maxTop);
       setPos(prev =>
         prev.left === nextLeft && prev.top === nextTop ? prev : { left: nextLeft, top: nextTop },
@@ -85,7 +86,7 @@ export function AddSheetMenu({
       ref={menuRef}
       className="add-sheet-menu"
       style={{ left: pos.left, top: pos.top }}
-      onMouseDown={e => e.stopPropagation()}
+      onPointerDown={e => e.stopPropagation()}
     >
       <button className="add-sheet-menu-item" onClick={() => { onClose(); onOpenLibrary(); }}>
         <span className="add-sheet-menu-label">Browse Glass Library…</span>

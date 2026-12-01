@@ -2972,7 +2972,7 @@ export function App() {
       >
         {isLamp && (
           <>
-            <div data-tutorial-target="lamp-3d-preview" style={{ height: lampPreviewHeight, flexShrink: 0, position: 'relative', overflow: 'hidden', borderBottom: '1px solid var(--hairline)' }}>
+            <div className="lamp-3d-preview-pane" data-tutorial-target="lamp-3d-preview" style={{ height: lampPreviewHeight, flexShrink: 0, position: 'relative', overflow: 'hidden', borderBottom: '1px solid var(--hairline)' }}>
               <Lamp3DPreview
                 project={project}
                 pieceTransformPreviewStore={pieceTransformPreviewStore}
@@ -2984,6 +2984,7 @@ export function App() {
               />
             </div>
             <div
+              className="lamp-3d-resize-handle"
               onPointerDown={startLampPreviewResize}
               style={{
                 height: 6,
@@ -2991,6 +2992,7 @@ export function App() {
                 background: 'var(--chrome-700)',
                 flexShrink: 0,
                 position: 'relative',
+                touchAction: 'none',
               }}
               role="separator"
               aria-orientation="horizontal"
