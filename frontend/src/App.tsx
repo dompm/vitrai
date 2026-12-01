@@ -27,6 +27,7 @@ import {
   computePolygonArea,
 } from './utils/geometry';
 import { computeImageSwatch } from './utils/swatch';
+import { shortenSheetLabel } from './utils/sheetLabel';
 import { packPiecesForPrint } from './utils/printPacking';
 import {
   absorbGapIntoPiece,
@@ -219,7 +220,7 @@ function SheetTab({
           style={{ background: sheet.swatch ?? 'var(--text-dim)' }}
           aria-hidden="true"
         />
-        <span className="sheet-tab-label">{sheet.label}</span>
+        <span className="sheet-tab-label" title={sheet.label}>{shortenSheetLabel(sheet.label)}</span>
         {pieceCount > 0 && (
           <span
             className="sheet-tab-count"
@@ -332,7 +333,7 @@ function SheetTab({
                             className="sheet-tab-menu-item"
                             onClick={() => { setMenuPos(null); setSubmenu(null); onMoveAllTo(s.id); }}
                           >
-                            <span className="sheet-tab-menu-label">{s.label}</span>
+                            <span className="sheet-tab-menu-label" title={s.label}>{shortenSheetLabel(s.label)}</span>
                             <span className="sheet-tab-menu-count">({pieceCountBySheet[s.id] ?? 0})</span>
                           </button>
                         ))
@@ -368,7 +369,7 @@ function SheetTab({
                           className="sheet-tab-menu-item"
                           onClick={() => { setMenuPos(null); setSubmenu(null); onMoveAllFromSrc(s.id); }}
                         >
-                          <span className="sheet-tab-menu-label">{s.label}</span>
+                          <span className="sheet-tab-menu-label" title={s.label}>{shortenSheetLabel(s.label)}</span>
                           <span className="sheet-tab-menu-count">({pieceCountBySheet[s.id] ?? 0})</span>
                         </button>
                       ))}
